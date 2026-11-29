@@ -13,28 +13,28 @@ A user with more than one active partner organisation could therefore enter the 
 
 ## Change
 
-Both pages now filter all recognised partner organisations and require exactly one:
+All four pages now resolve the organisation context explicitly and require exactly one:
 
 - Zero matches: show a clear partner-organisation eligibility error and stop.
-- More than one match: show an organisation-selection-required error, explain that capability evidence or first-mile operations are paused to prevent wrong-entity access, and stop.
+- More than one active/recognized partner organisation: show an organisation-selection-required error and stop before uploads or operational access.
 - Exactly one match: select that organisation and continue to the existing server-authoritative workflow.
+- In the shipment-document workflow, the single organisation must also pass identity, lifecycle and compliance eligibility checks.
 - A non-active organisation remains blocked.
 
 The change does not create or choose an organisation, change membership, grant permissions, alter RPCs, upload evidence, or change commercial status.
 
 ## Source-level checks performed
 
-- Confirmed the previous first-match `.find()` selection is absent in both organization-resolution blocks.
-- Confirmed the new `.filter()` collects all recognised partner organisations.
-- Confirmed the multiple-organisation path is fail-closed in both pages.
-- Confirmed the error explains why evidence submission or first-mile access is paused.
+- Confirmed the previous first-match organization selection is absent in all four organization-resolution blocks.
+- Confirmed each page collects the matching organizations before selecting one.
+- Confirmed multiple-organization paths are fail-closed before evidence upload, capacity changes or shipment-document loading.
 - Confirmed only the exactly-one path assigns the organization.
-- Confirmed each page's existing `fail()` helper hides the workspace and shows the access gate.
+- Confirmed each page uses its existing gate/status helper.
 
 ## Not yet tested
 
-- Authenticated browser run with one partner organisation on both pages.
-- Authenticated browser run with two partner organisations on both pages.
+- Authenticated browser run with one partner organisation on all four pages.
+- Authenticated browser run with two partner organisations on all four pages.
 - Cross-tenant evidence upload and RPC authorization tests.
 - CI workflow execution and staging deployment.
 
