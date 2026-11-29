@@ -630,6 +630,16 @@ small,.eyebrow,.tag,.badge,.pill,.state,.num,.section-tag{letter-spacing:.045em}
       return data.path;
     }
 
+    async function cleanupTemporaryPartnerUploads() {
+      if (!uploadedDocumentPaths.length) return;
+      const paths = [...uploadedDocumentPaths];
+      const { error } = await onboardingClient.storage
+        .from("krim-partner-verification")
+        .remove(paths);
+      if (error) throw new Error("KRIM could not remove temporary verification uploads from the previous incomplete attempt. No new submission was made. Please retry cleanup or contact KRIM support. " + error.message);
+      uploadedDocumentPaths = [];
+    }
+
     async function ensureRegisteredBusinessMfa() {
       const factorResult = await onboardingClient.auth.mfa.listFactors();
       if (factorResult.error) throw factorResult.error;
@@ -722,6 +732,8 @@ small,.eyebrow,.tag,.badge,.pill,.state,.num,.section-tag{letter-spacing:.045em}
         const registrationFile = document.getElementById("registration-file").files[0];
         validateDocument(registrationFile, "business registration certificate");
         if (insuranceFile) validateDocument(insuranceFile, "insurance certificate");
+        // Clear any files left by a previous failed submission before creating a new packet.
+        await cleanupTemporaryPartnerUploads();
         const { data: modeResult, error: modeError } = await onboardingClient.rpc("krim_set_partner_account_mode", { p_mode: "registered_business", p_profile: {} });
         if (modeError) throw modeError;
         if (!modeResult || modeResult.account_mode !== "registered_business") throw new Error("KRIM could not confirm the registered-business pathway.");
@@ -754,10 +766,13 @@ small,.eyebrow,.tag,.badge,.pill,.state,.num,.section-tag{letter-spacing:.045em}
       } catch (error) {
         if (uploadedDocumentPaths.length) {
           try {
-            await onboardingClient.storage.from("krim-partner-verification").remove(uploadedDocumentPaths);
-            uploadedDocumentPaths = [];
+            await cleanupTemporaryPartnerUploads();
           } catch (cleanupError) {
             console.warn("Temporary verification upload cleanup did not complete.", cleanupError);
+            onboardingMessage((error.message || "Partner onboarding submission failed.") + " IMPORTANT: KRIM could not confirm removal of temporary private uploads. They have not been submitted for verification. Retry the cleanup before making another submission, or contact KRIM support.", "error");
+            button.disabled = false;
+            button.textContent = "Retry Secure Upload Cleanup →";
+            return;
           }
         }
         onboardingMessage(error.message || "Partner onboarding submission failed.");
