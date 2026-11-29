@@ -115,7 +115,8 @@ begin
     if not exists (
       select 1
       from public.krim_partner_shipment_capacity_commitments c
-      where c.assignment_id=v_assignment.id
+      where c.id=v_binding.capacity_commitment_id
+        and c.assignment_id=v_assignment.id
         and c.partner_organization_id=v_assignment.partner_organization_id
         and c.status='committed'
         and lower(coalesce(c.capacity_unit,''))='kg'
