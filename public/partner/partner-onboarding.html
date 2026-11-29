@@ -365,7 +365,9 @@ small,.eyebrow,.tag,.badge,.pill,.state,.num,.section-tag{letter-spacing:.045em}
           if (sessionError) throw sessionError;
           onboardingSession = sessionData.session;
           if (!onboardingSession) {
-            window.location.href = "../../auth/partner-signin.html";
+            const signInTarget = new URL("../../auth/partner-signin.html", window.location.href);
+            signInTarget.searchParams.set("next", window.location.pathname + window.location.search + window.location.hash);
+            window.location.replace(signInTarget.href);
             return;
           }
           const metadata = onboardingSession.user.user_metadata || {};
