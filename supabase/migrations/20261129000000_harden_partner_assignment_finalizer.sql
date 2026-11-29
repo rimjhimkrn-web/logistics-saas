@@ -54,7 +54,12 @@ begin
      or v_binding.reservation_id is null
      or v_binding.shipment_id is distinct from v_assignment.shipment_id
      or v_binding.shipment_leg_id is distinct from v_assignment.shipment_leg_id
-     or v_binding.capacity_commitment_id is null then
+     or v_binding.capacity_commitment_id is null
+     or v_binding.requested_capacity is null
+     or v_binding.requested_capacity <= 0
+     or v_binding.bound_capacity is null
+     or v_binding.bound_capacity < v_binding.requested_capacity
+     or lower(coalesce(v_binding.capacity_unit,'')) <> 'kg' then
     raise exception 'Assignment % capacity binding is not confirmed or does not match its shipment leg',v_assignment.id;
   end if;
 
@@ -71,7 +76,9 @@ begin
      or v_reservation.shipment_leg_id is distinct from v_assignment.shipment_leg_id
      or v_reservation.organization_id is distinct from v_assignment.partner_organization_id
      or v_reservation.capacity_availability_id is distinct from v_binding.capacity_availability_id
-     or v_reservation.requested_capacity <= 0
+     or v_reservation.capacity_commitment_id is distinct from v_binding.capacity_commitment_id
+     or v_reservation.requested_capacity is null
+     or v_reservation.requested_capacity < v_binding.requested_capacity
      or lower(coalesce(v_reservation.capacity_unit,'')) <> lower(coalesce(v_binding.capacity_unit,'')) then
     raise exception 'Capacity reservation % does not match assignment %, shipment leg and partner',v_reservation.id,v_assignment.id;
   end if;
@@ -149,7 +156,8 @@ begin
     raise exception 'Assignment % has no capacity commitment',v_assignment.id;
   end if;
 
-  if v_commitment.partner_organization_id is distinct from v_assignment.partner_organization_id
+  if v_commitment.id is distinct from v_binding.capacity_commitment_id
+     or v_commitment.partner_organization_id is distinct from v_assignment.partner_organization_id
      or v_commitment.status <> 'committed'
      or lower(coalesce(v_commitment.capacity_unit,'')) <> 'kg'
      or v_commitment.committed_quantity is null
@@ -277,12 +285,19 @@ begin
      and b.shipment_id=a.shipment_id
      and b.shipment_leg_id=a.shipment_leg_id
      and b.status='confirmed'
+     and b.capacity_commitment_id=c.id
+     and b.requested_capacity > 0
+     and b.bound_capacity >= b.requested_capacity
+     and lower(coalesce(b.capacity_unit,''))='kg'
     join public.krim_capacity_reservations r
       on r.id=b.reservation_id
      and r.shipment_id=a.shipment_id
      and r.shipment_leg_id=a.shipment_leg_id
      and r.organization_id=a.partner_organization_id
      and r.capacity_availability_id=b.capacity_availability_id
+     and r.capacity_commitment_id=c.id
+     and r.requested_capacity >= b.requested_capacity
+     and lower(coalesce(r.capacity_unit,''))='kg'
      and r.status='confirmed'
     where pi.plan_id=v_plan.id
       and private.krim_partner_capability_covers_shipment_leg(a.partner_organization_id,l.id);
