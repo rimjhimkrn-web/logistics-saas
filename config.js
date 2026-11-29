@@ -1,26 +1,42 @@
-const SUPABASE_URL = "https://ebltviniygljwwseplph.supabase.co";
+// KRIM environment-aware Supabase configuration.
+// Cloudflare Pages staging hosts and local development must never write to production.
+const krimHostname = window.location.hostname.toLowerCase();
+const krimIsStagingHost =
+  krimHostname === "krim-staging.pages.dev" ||
+  krimHostname.endsWith(".krim-staging.pages.dev") ||
+  krimHostname === "localhost" ||
+  krimHostname === "127.0.0.1" ||
+  krimHostname === "::1";
 
-const SUPABASE_PUBLISHABLE_KEY =
-  "sb_publishable_8xzZUeubYp_nIxVRWEQdiw_2H4RkHAa";
+const SUPABASE_URL = krimIsStagingHost
+  ? "https://qrpcivhdxobiaofppbkl.supabase.co"
+  : "https://ebltviniygljwwseplph.supabase.co";
+
+const SUPABASE_PUBLISHABLE_KEY = krimIsStagingHost
+  ? "sb_publishable_WYEwWxfNmMryQCu-mLAlQg_FRmn4_O3"
+  : "sb_publishable_8xzZUeubYp_nIxVRWEQdiw_2H4RkHAa";
 
 function detectKrimEnvironment() {
-  const configured = window.KRIM_ENVIRONMENT ||
-    document.querySelector('meta[name="krim-environment"]')?.content;
-  const supported = ["development", "preview", "production"];
-
-  if (supported.includes(configured)) return configured;
-
   const hostname = window.location.hostname.toLowerCase();
+  if (
+    hostname === "krim-staging.pages.dev" ||
+    hostname.endsWith(".krim-staging.pages.dev")
+  ) return "preview";
   if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1") {
     return "development";
   }
+
+  const configured = window.KRIM_ENVIRONMENT ||
+    document.querySelector('meta[name="krim-environment"]')?.content;
+  const supported = ["development", "preview", "production"];
+  if (supported.includes(configured)) return configured;
+
   if (
     hostname.includes(".preview.") ||
     /^pr-\d+--.+\.netlify\.app$/.test(hostname) ||
     /-git-[^.]+\.vercel\.app$/.test(hostname)
-  ) {
-    return "preview";
-  }
+  ) return "preview";
+
   return "production";
 }
 
@@ -38,7 +54,6 @@ window.krimPath = function (path = "") {
   return cleanPath ? `${krimBasePath}/${cleanPath}` : `${krimBasePath}/`;
 };
 
-
 const krimSupabaseClient =
   window.KRIM_SUPABASE ||
   window.supabaseClient ||
@@ -46,6 +61,7 @@ const krimSupabaseClient =
 
 window.KRIM_SUPABASE = krimSupabaseClient;
 window.supabaseClient = krimSupabaseClient;
+
 /*
  * Canonical KRIM route registry.
  * Keep one approved destination for each core workflow; legacy pages should
