@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 const read = (path) => readFileSync(path, "utf8");
 const gateway = read("app/partner/index.html");
 const store = read("public/app/app-store.js");
+const onboarding = read("public/partner/partner-onboarding.html");
 const workspaces = [
   "app/partner/development/index.html",
   "app/partner/individual/index.html",
@@ -39,6 +40,14 @@ test("each partner pathway revalidates the saved selection against active member
     has(source, 'location.replace("../../../app/partner/index.html")');
     assert.doesNotMatch(source, /if\(matches\.length>1\)\{setError\("Organisation selection required"/);
   }
+});
+
+
+test("partner onboarding honours the active organisation chosen in the workspace", () => {
+  has(onboarding, 'String(org.status || "").toLowerCase() === "active"');
+  has(onboarding, 'from("krim_user_app_preferences")');
+  has(onboarding, 'String(org.id) === selectedId');
+  has(onboarding, "No documents have been uploaded or attached.");
 });
 
 test("shared app store exposes only active memberships attached to active organisations", () => {
