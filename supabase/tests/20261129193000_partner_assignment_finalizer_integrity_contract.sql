@@ -43,6 +43,13 @@ begin
   if position('capacity_availability_id' in v_def)=0 then
     raise exception 'Missing capacity availability identity guard';
   end if;
+
+  if position('capacity_commitment_id' in v_def)=0 then
+    raise exception 'Missing binding-to-commitment relationship guard';
+  end if;
+  if position('bound_capacity' in v_def)=0 then
+    raise exception 'Missing confirmed bound-capacity sufficiency guard';
+  end if;
 end $$;
 
 rollback;
