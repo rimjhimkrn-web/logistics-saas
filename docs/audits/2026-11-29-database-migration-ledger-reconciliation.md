@@ -1,43 +1,45 @@
 # KRIM database migration-ledger reconciliation — 2026-11-29
 
-## Result
+## Repository inventory
 
-Read-only migration ledger snapshots returned:
+The GitHub main-branch recursive Git tree contains 368 SQL files under supabase/migrations. This is the complete directory inventory returned by GitHub (tree response was not truncated).
 
-- Production: 561 migration ledger rows.
-- Staging: 163 migration ledger rows.
-- Shared migration version identifiers: 0.
-- Production-only identifiers: 561.
-- Staging-only identifiers: 163.
+## Live migration ledger snapshots
 
-This is not a normal incremental drift report. The ledgers appear to have been initialized from different migration histories or independently checkpointed. The counts alone do not identify which repository SQL files were applied, nor prove that one environment is a strict superset of the other.
+- Production: 561 rows.
+- Staging: 163 rows.
+- Exact version identifiers shared between environments: 0.
 
-## Concrete runtime difference found
+## Name-to-file reconciliation (separate from version matching)
 
-The production definition of public.krim_internal_finalize_partner_assignment(bigint) does not lock or validate the modern physical capacity binding and reservation before finalization.
+Matching each ledger row's migration name to the suffix of a repository SQL filename, while ignoring the timestamp prefix:
 
-The staging definition does require:
-- a non-null assignment capacity_binding_id;
-- a confirmed binding for the exact shipment and shipment leg;
-- a linked confirmed reservation for the exact shipment, leg, partner and capacity availability;
-- a shipment leg linked to the same shipment and partner.
+- Production: 291 of 561 ledger names have a corresponding repository filename; 270 names do not.
+- Staging: 3 of 163 ledger names have a corresponding repository filename; 160 names do not.
+- Exact version-prefix matches are lower: 82 production rows and zero staging rows.
 
-The draft PR #249 migration has now been amended to preserve these physical reservation gates while adding quote/opportunity, commitment and exact-leg capability checks.
+This proves the ledgers do not map cleanly to the current main-branch migration directory. It does NOT prove the unmatched SQL was never applied: the files may have been deleted, renamed, squashed, retained in another branch, or deployed from an external migration source. The timestamp differences also mean matching names must not be treated as matching migration versions.
 
-## Safety decision
+## Runtime difference relevant to PR #249
 
-Do not replay either environment's migration ledger wholesale into the other. Do not run db push or apply the draft migration to production/staging until ledger provenance is understood.
+Production's live public.krim_internal_finalize_partner_assignment(bigint) does not enforce confirmed physical capacity binding and reservation before finalization.
 
-## Required reconciliation work
+Staging's live definition requires a confirmed binding and reservation linked to the exact assignment shipment, shipment leg, partner and capacity availability. The PR #249 migration now includes those gates as well as quote/opportunity, logical commitment and exact-leg capability checks.
 
-1. Export both complete migration ledgers and map each version/name to repository SQL file and commit SHA where available.
-2. Inspect repository migration directory and identify missing, renamed, duplicated, squashed or environment-specific migrations.
-3. Compare definitions and ACLs for all affected functions, triggers, constraints, indexes and RLS policies—not only the finalizer.
-4. Determine the intended canonical baseline and prepare an explicit forward-only reconciliation plan.
-5. Test the finalizer migration in an isolated database built from the exact intended baseline.
-6. Run positive and negative behavioural tests for single-leg, multi-leg, expired/released capacity, quote mismatch, capability mismatch, concurrency and idempotent retry.
-7. Only then apply a reviewed migration to staging, run browser and RPC E2E, and schedule production promotion.
+## Safe conclusion
 
-## No changes made
+There is no safe basis for automatic ledger replay or bulk db push. Do not copy staging ledger entries into production or production entries into staging. Do not mark migrations as applied merely to align counts.
 
-This audit used read-only catalog and migration-ledger queries. No production or staging DDL/DML was executed.
+## Required provenance recovery
+
+1. Obtain the historical migration SQL artifacts or backups used to provision each project.
+2. Inspect repository branches, tags, deployment workflow logs and Supabase migration history around the missing ledger names.
+3. For each unmatched migration, classify it as deleted/renamed/squashed/external/baseline-only and map its effects to current live schema objects.
+4. Compare live schema definitions, constraints, indexes, triggers, RLS policies, grants and function ACLs against a canonical baseline.
+5. Build an isolated database from the verified baseline and test forward-only migrations there.
+6. Run positive and negative behaviour tests for single-leg and multi-leg finalization, expired/released capacity, quote mismatch, capability mismatch, concurrency and idempotent retries.
+7. Only then apply a reviewed migration to staging, run RPC and browser E2E, and schedule production promotion.
+
+## No changes made to Supabase
+
+This audit used read-only GitHub and Supabase metadata/catalog queries. No production or staging DDL/DML was executed.
