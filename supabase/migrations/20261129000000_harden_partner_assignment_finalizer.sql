@@ -118,10 +118,11 @@ begin
     and pq.partner_organization_id=v_assignment.partner_organization_id
     and pq.status='accepted'
     and (pq.valid_until is null or pq.valid_until > now())
+    and (pq.shipment_leg_id is null or pq.shipment_leg_id=v_assignment.shipment_leg_id)
     and o.shipment_id=v_assignment.shipment_id
     and o.status not in ('cancelled','expired')
     and (o.shipment_leg_id is null or o.shipment_leg_id=v_assignment.shipment_leg_id)
-  for update of o;
+  for update of o,pq;
 
   if not found then
     raise exception 'Assignment % has no matching active opportunity for its accepted quote',v_assignment.id;
@@ -206,6 +207,7 @@ begin
      and pq.partner_organization_id=a.partner_organization_id
      and pq.status='accepted'
      and (pq.valid_until is null or pq.valid_until > now())
+     and (pq.shipment_leg_id is null or pq.shipment_leg_id=l.id)
     join public.krim_partner_opportunities o
       on o.id=pq.opportunity_id
      and o.shipment_id=a.shipment_id
