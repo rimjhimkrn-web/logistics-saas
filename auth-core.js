@@ -1,9 +1,22 @@
 // js/auth-core.js
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 
-// Global KRIM OS Configuration
-export const SUPABASE_URL = "https://ebltviniygljwwseplph.supabase.co";
-export const SUPABASE_ANON_KEY = "sb_publishable_8xzZUeubYp_nIxVRWEQdiw_2H4RkHAa";
+// Keep staging/local development isolated from production.
+const hostname = window.location.hostname.toLowerCase();
+const useStagingSupabase =
+  hostname === "krim-staging.pages.dev" ||
+  hostname.endsWith(".krim-staging.pages.dev") ||
+  hostname === "localhost" ||
+  hostname === "127.0.0.1" ||
+  hostname === "::1";
+
+export const SUPABASE_URL = useStagingSupabase
+  ? "https://qrpcivhdxobiaofppbkl.supabase.co"
+  : "https://ebltviniygljwwseplph.supabase.co";
+
+export const SUPABASE_ANON_KEY = useStagingSupabase
+  ? "sb_publishable_WYEwWxfNmMryQCu-mLAlQg_FRmn4_O3"
+  : "sb_publishable_8xzZUeubYp_nIxVRWEQdiw_2H4RkHAa";
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: {
@@ -39,7 +52,6 @@ export async function requireAuth(minimumAal = 'aal1') {
     return null;
   }
 
-  // Check MFA Authenticator Assurance Level
   const { data: mfaData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
   if (minimumAal === 'aal2' && mfaData?.currentLevel !== 'aal2') {
     window.location.href = AUTH_ROUTES.MFA_CHALLENGE;
