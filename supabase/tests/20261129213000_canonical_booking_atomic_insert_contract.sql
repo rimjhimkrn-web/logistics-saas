@@ -9,11 +9,11 @@ DECLARE
   v_seven text;
   v_idempotent text;
 BEGIN
-  IF to_regprocedure('private.krim_create_global_shipment_core(bigint,bigint,bigint,text,numeric,text,text,text,text,text,numeric,numeric,numeric,numeric,uuid)') IS NULL THEN
+  IF to_regprocedure('private.krim_create_global_shipment_core(bigint,bigint,bigint,text,numeric,text,text,text,text,text,text,numeric,numeric,numeric,numeric,uuid)') IS NULL THEN
     RAISE EXCEPTION 'Missing private canonical booking core with complete request snapshot';
   END IF;
 
-  SELECT pg_get_functiondef('private.krim_create_global_shipment_core(bigint,bigint,bigint,text,numeric,text,text,text,text,text,numeric,numeric,numeric,numeric,uuid)'::regprocedure)
+  SELECT pg_get_functiondef('private.krim_create_global_shipment_core(bigint,bigint,bigint,text,numeric,text,text,text,text,text,text,numeric,numeric,numeric,numeric,uuid)'::regprocedure)
     INTO v_core;
   SELECT pg_get_functiondef('public.krim_create_global_shipment_from_places(bigint,jsonb,jsonb,text,numeric,text)'::regprocedure)
     INTO v_six;
