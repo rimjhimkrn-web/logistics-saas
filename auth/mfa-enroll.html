@@ -139,7 +139,11 @@ footer{text-align:center;color:#64748b;font-size:12px}
       || target.pathname === "/logistics-saas/public/shipper/booking-request.html"
       || target.pathname === "/public/shipper/booking-request.html"
       || /^\/logistics-saas\/auth\/(login|partner-signin|driver-signin)\.html$/.test(target.pathname)
-      || /^\/auth\/(login|partner-signin|driver-signin)\.html$/.test(target.pathname);
+      || /^\/auth\/(login|partner-signin|driver-signin)\.html$/.test(target.pathname)
+      || /^\/logistics-saas\/(public|app)\/partner\/(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+\.html$/.test(target.pathname)
+      || /^\/(public|app)\/partner\/(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+\.html$/.test(target.pathname)
+      || target.pathname === "/logistics-saas/workspaces/partner-workspace.html"
+      || target.pathname === "/workspaces/partner-workspace.html";
     if (target.origin === window.location.origin && allowed) destination = target.href;
    } catch (_) {}
    setTimeout(function(){location.replace(destination);},900);
