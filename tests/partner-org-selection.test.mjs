@@ -19,6 +19,7 @@ test("partner gateway derives organisations from authenticated active membership
   has(gateway, 'from("krim_organizations")');
   has(gateway, '.in("id",ids)');
   has(gateway, 'String(org.status||"").toLowerCase()==="active"');
+  has(gateway, 'const validTypes=["partner","carrier","forwarder","logistics_provider","warehouse","warehouse_operator"]', "warehouse organisations accepted by onboarding must resolve through the partner gateway");
 });
 
 test("multiple organisations require explicit selection and a fresh active match", () => {
