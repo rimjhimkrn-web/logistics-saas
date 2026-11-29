@@ -210,7 +210,7 @@ if(isStaging){
    state("Identifying your partner organisation","KRIM is confirming the organisation type and current account status.","The gateway will not infer or create organisation permissions.");
    const {data:organisations,error:organisationError}=await client.from("krim_organizations").select("id,organization_type,organization_type_code,status,partner_account_mode,display_name,legal_name").in("id",ids);
    if(organisationError)throw organisationError;
-   const validTypes=["partner","carrier","forwarder","logistics_provider","warehouse_operator"];
+   const validTypes=["partner","carrier","forwarder","logistics_provider","warehouse","warehouse_operator"];
    const matches=(organisations||[]).filter(org=>String(org.status||"").toLowerCase()==="active"&&(validTypes.includes(String(org.organization_type||"").toLowerCase())||validTypes.includes(String(org.organization_type_code||"").toLowerCase())));
    if(matches.length>1){
     const picker=$("organisation-picker"),choice=$("organisation-choice");
