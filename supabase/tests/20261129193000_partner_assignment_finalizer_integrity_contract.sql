@@ -33,6 +33,16 @@ begin
   if position('pq.opportunity_id' in v_def)=0 then
     raise exception 'Missing accepted quote to opportunity binding';
   end if;
+
+  if position('capacity_binding_id' in v_def)=0 then
+    raise exception 'Missing physical capacity binding guard';
+  end if;
+  if position('krim_capacity_reservations' in v_def)=0 then
+    raise exception 'Missing confirmed physical reservation guard';
+  end if;
+  if position('capacity_availability_id' in v_def)=0 then
+    raise exception 'Missing capacity availability identity guard';
+  end if;
 end $$;
 
 rollback;
