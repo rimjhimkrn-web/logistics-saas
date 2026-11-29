@@ -634,9 +634,9 @@ small,.eyebrow,.tag,.badge,.pill,.state,.num,.section-tag{letter-spacing:.045em}
       const factorResult = await onboardingClient.auth.mfa.listFactors();
       if (factorResult.error) throw factorResult.error;
       const verifiedFactor = (factorResult.data?.totp || []).some(factor => factor.status === "verified");
-      const partnerWorkspace = new URL("../../app/partner/index.html", window.location.href).href;
+      const partnerWorkspace = new URL("../../public/partner/partner-onboarding.html", window.location.href).href;
       if (!verifiedFactor) {
-        onboardingMessage("MFA setup is required before business documents can be uploaded. Complete authenticator enrollment; you will return to your Partner Workspace, then reopen Business Verification.", "info");
+        onboardingMessage("MFA setup is required before business documents can be uploaded. Complete authenticator enrollment; you will return to this Business Verification page and can continue.", "info");
         window.location.assign("../../auth/mfa-enroll.html?returnTo=" + encodeURIComponent(partnerWorkspace));
         return false;
       }
