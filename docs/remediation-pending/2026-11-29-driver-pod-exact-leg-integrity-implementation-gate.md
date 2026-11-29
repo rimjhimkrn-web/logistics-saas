@@ -115,3 +115,38 @@ Do not enable POD submission or delivery completion until:
 ## Safety decision
 
 POD submission remains **PAUSED / NO-GO**. This branch contains specification only. No production or staging rows, schema, storage objects or function definitions were changed.
+
+
+## Additional source and CI findings (29 Nov 2026)
+
+### Evidence registration policy
+
+The existing evidence registration policy already requires:
+- private bucket `krim-driver-evidence`;
+- storage object ownership by `auth.uid()`;
+- a three-segment path beginning with user UUID and driver-assignment UUID;
+- supported MIME types and a 10 MiB size limit;
+- driver assignment ownership and active driver membership.
+
+The public wrapper also joins evidence rows to owned storage objects before constructing its evidence array. Preserve these controls; do not weaken them. The remaining defect is that this evidence set is not independently re-derived and cross-checked by the internal POD creator, and the wrapper omits the exact driver-leg versus partner-leg equality check.
+
+### Exact source-level omissions
+
+- `krim_driver_submit_delivery_pod` filters the partner assignment by ID, shipment ID, partner organization and status, but omits `shipment_leg_id = v_driver_assignment.shipment_leg_id`.
+- `krim_internal_submit_delivery_pod` validates the partner assignment's leg against the shipment and partner organization, but does not resolve the driver assignment ID in `p_evidence_metadata` to validate its user, organization, shipment, partner assignment and exact leg.
+- The evidence registration policy binds evidence to a driver assignment ID, but the POD creator currently trusts the JSON evidence snapshot rather than independently checking that every row and object still belongs to the same locked driver assignment.
+
+### CI result for this specification PR
+
+- Commit: `429b6a0186a9301af90b7ed829fa7b787f057f77`
+- KRIM static link audit: workflow run `46259483999`, success.
+- KRIM production smoke/static repository checks: workflow run `46259483964`, success.
+- These workflows do not compile SQL, run pgTAP/behavioural database tests, or exercise a browser journey.
+
+### Disposable database setup assessment
+
+The repository contains a schema-only staging bootstrap workflow, but it is not a disposable test harness: it is restricted to a specific source branch and a configured staging PostgreSQL secret, checks that target application schemas are empty, then imports a production-derived schema-only export. It must not be repurposed to mutate staging for this POD patch.
+
+No isolated Postgres/Supabase test harness was found in the reviewed workflow files. A dedicated ephemeral test job must be designed separately, with synthetic fixtures only, no production/staging credentials, and automatic teardown. Given the unresolved migration provenance and 368-file migration history, a blanket `supabase db reset` is not currently a safe substitute for a verified baseline.
+
+**Decision:** retain PR #252 as a specification-only draft. Do not add a migration or enable POD until the test baseline and behavioural suite can be made reproducible and isolated.
