@@ -13,6 +13,8 @@ declare
   v_assignment public.krim_shipment_partner_assignments%rowtype;
   v_shipment public.krim_shipments%rowtype;
   v_commitment public.krim_partner_shipment_capacity_commitments%rowtype;
+  v_binding public.krim_capacity_leg_bindings%rowtype;
+  v_reservation public.krim_capacity_reservations%rowtype;
   v_opportunity public.krim_partner_opportunities%rowtype;
   v_plan public.krim_shipment_leg_plans%rowtype;
   v_required_legs integer;
@@ -32,6 +34,55 @@ begin
   for update;
   if not found then
     raise exception 'Shipment % not found',v_assignment.shipment_id;
+  end if;
+
+  -- A confirmed physical reservation is mandatory before finalization.
+  -- Lock assignment, binding and reservation so expiry/release cannot race this transition.
+  if v_assignment.capacity_binding_id is null then
+    raise exception 'Assignment % has no capacity binding',v_assignment.id;
+  end if;
+
+  select * into v_binding
+  from public.krim_capacity_leg_bindings
+  where id=v_assignment.capacity_binding_id
+  for update;
+  if not found then
+    raise exception 'Assignment % references a missing capacity binding',v_assignment.id;
+  end if;
+
+  if v_binding.status <> 'confirmed'
+     or v_binding.reservation_id is null
+     or v_binding.shipment_id is distinct from v_assignment.shipment_id
+     or v_binding.shipment_leg_id is distinct from v_assignment.shipment_leg_id
+     or v_binding.capacity_commitment_id is null then
+    raise exception 'Assignment % capacity binding is not confirmed or does not match its shipment leg',v_assignment.id;
+  end if;
+
+  select * into v_reservation
+  from public.krim_capacity_reservations
+  where id=v_binding.reservation_id
+  for update;
+  if not found then
+    raise exception 'Capacity binding % has no linked reservation',v_binding.id;
+  end if;
+
+  if v_reservation.status <> 'confirmed'
+     or v_reservation.shipment_id is distinct from v_assignment.shipment_id
+     or v_reservation.shipment_leg_id is distinct from v_assignment.shipment_leg_id
+     or v_reservation.organization_id is distinct from v_assignment.partner_organization_id
+     or v_reservation.capacity_availability_id is distinct from v_binding.capacity_availability_id
+     or v_reservation.requested_capacity <= 0
+     or lower(coalesce(v_reservation.capacity_unit,'')) <> lower(coalesce(v_binding.capacity_unit,'')) then
+    raise exception 'Capacity reservation % does not match assignment %, shipment leg and partner',v_reservation.id,v_assignment.id;
+  end if;
+
+  if not exists (
+    select 1 from public.krim_shipment_legs l
+    where l.id=v_assignment.shipment_leg_id
+      and l.shipment_id=v_assignment.shipment_id
+      and l.partner_organization_id=v_assignment.partner_organization_id
+  ) then
+    raise exception 'Assignment % shipment leg does not belong to its shipment and partner',v_assignment.id;
   end if;
 
   -- A finalized retry is read-only. Confirm that its durable relationship
@@ -221,6 +272,18 @@ begin
      and c.committed_quantity > 0
      and c.committed_quantity >= coalesce(v_shipment.total_weight_kg,0)
      and (c.valid_until is null or c.valid_until > now())
+    join public.krim_capacity_leg_bindings b
+      on b.id=a.capacity_binding_id
+     and b.shipment_id=a.shipment_id
+     and b.shipment_leg_id=a.shipment_leg_id
+     and b.status='confirmed'
+    join public.krim_capacity_reservations r
+      on r.id=b.reservation_id
+     and r.shipment_id=a.shipment_id
+     and r.shipment_leg_id=a.shipment_leg_id
+     and r.organization_id=a.partner_organization_id
+     and r.capacity_availability_id=b.capacity_availability_id
+     and r.status='confirmed'
     where pi.plan_id=v_plan.id
       and private.krim_partner_capability_covers_shipment_leg(a.partner_organization_id,l.id);
 
