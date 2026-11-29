@@ -152,8 +152,15 @@ function loadScript(src){return new Promise((resolve,reject)=>{const s=document.
   if(!ids.length){fail("Active partner membership required","No active organization membership is linked to this account.");return;}
   const orgs=await client.from("krim_organizations").select("id,organization_type,status,partner_account_mode,partner_verification_status,partner_lifecycle_status,partner_compliance_status").in("id",ids);
   if(orgs.error)throw orgs.error;
-  const org=(orgs.data||[]).find(o=>["partner","carrier","forwarder","logistics_provider","freight_forwarder"].includes(String(o.organization_type||"").toLowerCase()));
-  if(!org){fail("Partner organization required","This account is not linked to a recognized partner organization.");return;}
+  const partnerOrgs=(orgs.data||[]).filter(o=>["partner","carrier","forwarder","logistics_provider","freight_forwarder"].includes(String(o.organization_type_code||o.organization_type||"").toLowerCase()));
+  if(partnerOrgs.length!==1){
+   fail(partnerOrgs.length>1?"Partner organisation selection required":"Partner organisation required",
+    partnerOrgs.length>1
+     ?"This account has more than one partner organisation. First-mile operations are paused to prevent access under the wrong legal entity. Contact KRIM support to establish an explicit organisation context."
+     :"This account is not linked to a recognised partner organisation.");
+   return;
+  }
+  const org=partnerOrgs[0];
   if(String(org.partner_account_mode||"")!=="registered_business"){fail("Registered business pathway required","Individual-interest and development/test accounts cannot access commercial first-mile operations.");return;}
   const orgEligible=String(org.status||"").toLowerCase()==="active"&&String(org.partner_verification_status||"").toLowerCase()==="verified"&&String(org.partner_lifecycle_status||"").toLowerCase()==="active"&&String(org.partner_compliance_status||"").toLowerCase()==="compliant";
   const caps=await client.from("krim_partner_capabilities").select("service_type,verification_status,active").eq("organization_id",org.id).eq("active",true).eq("verification_status","verified");

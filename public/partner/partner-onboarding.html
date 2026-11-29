@@ -350,6 +350,8 @@ small,.eyebrow,.tag,.badge,.pill,.state,.num,.section-tag{letter-spacing:.045em}
     let onboardingSession = null;
     let onboardingOrganizationId = null;
     let uploadedDocumentPaths = [];
+    let unresolvedPartnerUploadPaths = [];
+    try { unresolvedPartnerUploadPaths = JSON.parse(sessionStorage.getItem("krim_partner_unsubmitted_upload_paths") || "[]"); } catch (_) { unresolvedPartnerUploadPaths = []; }
 
     function onboardingMessage(message, type = "error") {
       const node = document.getElementById("onboarding-feedback");
@@ -365,7 +367,7 @@ small,.eyebrow,.tag,.badge,.pill,.state,.num,.section-tag{letter-spacing:.045em}
           if (sessionError) throw sessionError;
           onboardingSession = sessionData.session;
           if (!onboardingSession) {
-            window.location.href = "../../auth/partner-signin.html";
+            window.location.href = "../../auth/partner-signin.html?returnTo=" + encodeURIComponent(new URL("../../public/partner/partner-onboarding.html", window.location.href).pathname);
             return;
           }
           const metadata = onboardingSession.user.user_metadata || {};
@@ -583,7 +585,7 @@ small,.eyebrow,.tag,.badge,.pill,.state,.num,.section-tag{letter-spacing:.045em}
         if (organizationError) throw organizationError;
         const acceptedPartnerTypes = ["partner", "carrier", "forwarder", "logistics_provider", "warehouse", "warehouse_operator"];
         const partnerOrganizations = (organizations || []).filter(org =>
-          acceptedPartnerTypes.includes(String(org.organization_type_code || org.organization_type || "").toLowerCase())
+          acceptedPartnerTypes.includes(String(org.organization_type_code || org.organization_type || "").trim().toLowerCase())
         );
         if (partnerOrganizations.length > 1) {
           throw new Error("Your account has multiple partner organizations. Onboarding is paused to prevent documents or verification details being attached to the wrong organization. Contact KRIM support to establish the correct organization context.");
@@ -634,9 +636,9 @@ small,.eyebrow,.tag,.badge,.pill,.state,.num,.section-tag{letter-spacing:.045em}
       const factorResult = await onboardingClient.auth.mfa.listFactors();
       if (factorResult.error) throw factorResult.error;
       const verifiedFactor = (factorResult.data?.totp || []).some(factor => factor.status === "verified");
-      const partnerWorkspace = new URL("../../app/partner/index.html", window.location.href).href;
+      const partnerWorkspace = new URL("../../public/partner/partner-onboarding.html", window.location.href).href;
       if (!verifiedFactor) {
-        onboardingMessage("MFA setup is required before business documents can be uploaded. Complete authenticator enrollment; you will return to your Partner Workspace, then reopen Business Verification.", "info");
+        onboardingMessage("MFA setup is required before business documents can be uploaded. Complete authenticator enrollment; you will return to this Business Verification page and can continue.", "info");
         window.location.assign("../../auth/mfa-enroll.html?returnTo=" + encodeURIComponent(partnerWorkspace));
         return false;
       }
@@ -750,17 +752,19 @@ small,.eyebrow,.tag,.badge,.pill,.state,.num,.section-tag{letter-spacing:.045em}
         onboardingMessage("Business verification packet submitted. This is an application receipt only—not approval or permission to accept shipments. KRIM must complete independent identity and compliance review, then separately review evidence for each service capability and confirm applicable country/corridor activation before any commercial eligibility can be established.", "success");
         document.getElementById("capability-next-step").hidden = false;
         uploadedDocumentPaths = [];
+        if (unresolvedPartnerUploadPaths.length) {
+          onboardingMessage("Your current verification packet was submitted. Note: " + unresolvedPartnerUploadPaths.length + " file(s) from an earlier failed attempt remain private and unsubmitted; KRIM support must remove those separately.", "success");
+        }
         button.textContent = "Verification Packet Submitted";
       } catch (error) {
         if (uploadedDocumentPaths.length) {
-          try {
-            await onboardingClient.storage.from("krim-partner-verification").remove(uploadedDocumentPaths);
-            uploadedDocumentPaths = [];
-          } catch (cleanupError) {
-            console.warn("Temporary verification upload cleanup did not complete.", cleanupError);
-          }
+          unresolvedPartnerUploadPaths = [...new Set([...unresolvedPartnerUploadPaths, ...uploadedDocumentPaths])];
+          try { sessionStorage.setItem("krim_partner_unsubmitted_upload_paths", JSON.stringify(unresolvedPartnerUploadPaths)); } catch (_) {}
+          uploadedDocumentPaths = [];
+          onboardingMessage((error.message || "Partner onboarding submission failed.") + " The uploaded file(s) remain in KRIM's private verification bucket but were not submitted. You may retry the application; KRIM support must separately clean up these unsubmitted files.", "error");
+        } else {
+          onboardingMessage(error.message || "Partner onboarding submission failed.");
         }
-        onboardingMessage(error.message || "Partner onboarding submission failed.");
         button.disabled = false;
         button.textContent = mode === "development_test" ? "Retry Development / Test Setup →" : mode === "individual_interest" ? "Retry Independent Partner Interest →" : "Retry Business Verification Submission →";
       }

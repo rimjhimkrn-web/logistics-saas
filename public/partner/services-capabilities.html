@@ -117,8 +117,16 @@ async function boot(){
   const {data:members,error:memberError}=await client.from("krim_organization_members").select("organization_id,status").eq("user_id",user.id).eq("status","active");if(memberError)throw memberError;
   const ids=[...new Set((members||[]).map(x=>Number(x.organization_id)).filter(x=>Number.isSafeInteger(x)&&x>0))];if(!ids.length){fail("No active partner organisation","Your account does not have an active organisation membership.");return;}
   const {data:orgs,error:orgError}=await client.from("krim_organizations").select("id,organization_type,organization_type_code,status,display_name,legal_name,partner_account_mode,partner_verification_status,partner_lifecycle_status,partner_compliance_status").in("id",ids);if(orgError)throw orgError;
-  org=(orgs||[]).find(o=>["partner","carrier","forwarder","logistics_provider","warehouse","warehouse_operator"].includes(String(o.organization_type_code||o.organization_type||"").toLowerCase()));
-  if(!org||String(org.status).toLowerCase()!=="active"){fail("Partner organisation not eligible","An active partner organisation membership is required.");return;}
+  const partnerOrgs=(orgs||[]).filter(o=>["partner","carrier","forwarder","logistics_provider","warehouse","warehouse_operator"].includes(String(o.organization_type_code||o.organization_type||"").toLowerCase()));
+  if(partnerOrgs.length!==1){
+   fail(partnerOrgs.length>1?"Partner organisation selection required":"Partner organisation not eligible",
+    partnerOrgs.length>1
+     ?"Your account has more than one active partner organisation. Capability evidence submission is paused so documents cannot be attached to the wrong legal entity. Contact KRIM support to establish an explicit organisation context."
+     :"No recognised partner organisation is linked to this account. Sign in with the correct partner account or contact KRIM support.");
+   return;
+  }
+  org=partnerOrgs[0];
+  if(String(org.status||"").toLowerCase()!=="active"){fail("Partner organisation not eligible","An active partner organisation membership is required.");return;}
   // The submission RPC is the authoritative partner.manage and organisation-scope enforcement point.
   $("session-state").textContent="AUTHENTICATED PARTNER";$("signout").hidden=false;
   const results=await Promise.all([

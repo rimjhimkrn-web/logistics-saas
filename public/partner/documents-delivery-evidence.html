@@ -174,10 +174,16 @@ const sr=await s.db.auth.getSession();if(sr.error||!sr.data.session){status("Sig
 const mr=await q("krim_organization_members","organization_id,role,status,legacy_partner_id",x=>x.eq("user_id",s.user.id).eq("status","active"));if(mr.error){status("Unable to verify active organization membership: "+mr.error.message,"error");return;}
 const orgIds=uniq(mr.data,"organization_id");if(!orgIds.length){status("No active organization membership found. Ask your organization administrator to provision access.","error");return;}
 const or=await q("krim_organizations","id,organization_type,display_name,legal_name,status,partner_verification_status,partner_compliance_status,partner_lifecycle_status",x=>x.in("id",orgIds).in("organization_type",["partner","carrier","forwarder"]).eq("status","active"));if(or.error){status("Unable to load partner organization: "+or.error.message,"error");return;}
-const eligible=or.data.filter(o=>["verified","approved"].includes(String(o.partner_verification_status||"").toLowerCase())&&["active","verified"].includes(String(o.partner_lifecycle_status||"").toLowerCase())&&["clear","compliant","approved","verified","not_required","not_applicable"].includes(String(o.partner_compliance_status||"").toLowerCase()));
-if(!eligible.length){status("An active partner organization with approved verification and compliance is required.","error");return;}
+const partnerOrgs=or.data||[];
+if(partnerOrgs.length!==1){
+status(partnerOrgs.length>1
+ ?"More than one active partner organization is linked to this account. Shipment documents and delivery evidence are paused until KRIM establishes the correct legal-entity context."
+ :"An active partner organization is required for shipment documents and delivery evidence.","error");
+return;
+}
+const eligible=partnerOrgs.filter(o=>["verified","approved"].includes(String(o.partner_verification_status||"").toLowerCase())&&["active","verified"].includes(String(o.partner_lifecycle_status||"").toLowerCase())&&["clear","compliant","approved","verified","not_required","not_applicable"].includes(String(o.partner_compliance_status||"").toLowerCase()));
+if(eligible.length!==1){status("The selected partner organization must have current identity, lifecycle and compliance approval before accessing shipment documents.","error");return;}
 s.org=eligible[0];s.legacyPartnerId=mr.data.find(m=>String(m.organization_id)===String(s.org.id))?.legacy_partner_id||null;$("orgLabel").textContent=s.org.display_name||s.org.legal_name||("Organization "+s.org.id);
-if(eligible.length>1)$("orgLabel").title="More than one eligible partner organization is associated with this user; this view is scoped to the first returned organization.";
 await load();
 }
 async function load(){
