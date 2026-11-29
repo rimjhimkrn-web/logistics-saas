@@ -13,28 +13,28 @@ A user with more than one active partner organisation could therefore enter the 
 
 ## Change
 
-The page now filters all recognised partner organisations and requires exactly one:
+Both pages now filter all recognised partner organisations and require exactly one:
 
 - Zero matches: show a clear partner-organisation eligibility error and stop.
-- More than one match: show an organisation-selection-required error, explain that capability evidence is paused to prevent wrong-entity attachment, and stop.
-- Exactly one match: select that organisation and continue to the existing server-authoritative capability workflow.
+- More than one match: show an organisation-selection-required error, explain that capability evidence or first-mile operations are paused to prevent wrong-entity access, and stop.
+- Exactly one match: select that organisation and continue to the existing server-authoritative workflow.
 - A non-active organisation remains blocked.
 
 The change does not create or choose an organisation, change membership, grant permissions, alter RPCs, upload evidence, or change commercial status.
 
 ## Source-level checks performed
 
-- Confirmed the previous `.find()` first-match selection is absent.
+- Confirmed the previous first-match `.find()` selection is absent in both organization-resolution blocks.
 - Confirmed the new `.filter()` collects all recognised partner organisations.
-- Confirmed the multiple-organisation path is fail-closed.
-- Confirmed the error explains why evidence submission is paused.
-- Confirmed only the exactly-one path assigns `org=partnerOrgs[0]`.
-- Confirmed the existing `fail()` helper hides the workspace and shows the access gate.
+- Confirmed the multiple-organisation path is fail-closed in both pages.
+- Confirmed the error explains why evidence submission or first-mile access is paused.
+- Confirmed only the exactly-one path assigns the organization.
+- Confirmed each page's existing `fail()` helper hides the workspace and shows the access gate.
 
 ## Not yet tested
 
-- Authenticated browser run with one partner organisation.
-- Authenticated browser run with two partner organisations.
+- Authenticated browser run with one partner organisation on both pages.
+- Authenticated browser run with two partner organisations on both pages.
 - Cross-tenant evidence upload and RPC authorization tests.
 - CI workflow execution and staging deployment.
 
