@@ -62,7 +62,11 @@ footer{text-align:center;color:#64748b;font-size:12px}
   try{
    const target=new URL(requested,location.href);
    const allowed=/^\/logistics-saas\/app\/(customer|partner|driver|warehouse|customs|finance|operations|enterprise|platform-admin)\/index\.html$/.test(target.pathname)
-    || /^\/app\/(customer|partner|driver|warehouse|customs|finance|operations|enterprise|platform-admin)\/index\.html$/.test(target.pathname);
+    || /^\/app\/(customer|partner|driver|warehouse|customs|finance|operations|enterprise|platform-admin)\/index\.html$/.test(target.pathname)
+    || /^\/logistics-saas\/(public|app)\/partner\/(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+\.html$/.test(target.pathname)
+    || /^\/(public|app)\/partner\/(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+\.html$/.test(target.pathname)
+    || target.pathname === "/logistics-saas/workspaces/partner-workspace.html"
+    || target.pathname === "/workspaces/partner-workspace.html";
    if(target.origin===location.origin&&allowed)return target.href;
   }catch(_){}
   return "../auth/login.html";
