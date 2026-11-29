@@ -14,17 +14,9 @@ Staging Supabase project: `qrpcivhdxobiaofppbkl` (`KRIM Logistics Staging`)
 
 ### P0 — Staging environment points to production Supabase
 
-The staging branch's `config.js` hardcodes the production URL and production publishable key:
+**Source correction committed on this staging branch:** `config.js` and `auth-core.js` now select the staging URL and publishable key on `krim-staging.pages.dev`, its subdomains, and localhost; the GitHub Pages production host continues to select production. The isolated staging project is `qrpcivhdxobiaofppbkl` (`https://qrpcivhdxobiaofppbkl.supabase.co`).
 
-- `https://ebltviniygljwwseplph.supabase.co`
-- Production project ref: `ebltviniygljwwseplph`
-
-The separate staging project exists and is healthy:
-
-- `https://qrpcivhdxobiaofppbkl.supabase.co`
-- Staging project ref: `qrpcivhdxobiaofppbkl`
-
-Until the staging build selects the staging project and staging key, **do not use staging signup/forms for test transactions**. This could create test accounts or data in production. Fix and verify environment selection before running write tests.
+**Still required:** verify the deployed Cloudflare branch hostname, inspect the browser's Supabase network target, and confirm a disposable test signup writes only to the staging Auth/database. Until those runtime checks pass, do not submit test transactions. Also audit any standalone modules that initialize Supabase without importing either shared configuration file.
 
 ### P0 — Driver operational actions are deliberately disabled
 
