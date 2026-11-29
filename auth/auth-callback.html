@@ -70,7 +70,16 @@ a{display:inline-block;margin-top:18px;color:#0369a1;font-weight:700;text-decora
     const accountType=String(metadata.krim_account_type||metadata.account_type||"").trim().toLowerCase();
     let destination=base+"/auth/login.html";
     if(accountType==="driver")destination=base+"/auth/driver-signin.html";
-    else if(accountType==="partner")destination=base+"/auth/partner-signin.html";
+    else if(accountType==="partner"){
+      const requested=params.get("returnTo")||"";
+      let safeReturn=base+"/app/partner/index.html";
+      try{
+        const target=new URL(requested,location.origin);
+        const allowed=target.pathname==="/logistics-saas/app/partner/index.html"||target.pathname==="/app/partner/index.html";
+        if(target.origin===location.origin&&allowed)safeReturn=target.pathname+target.search+target.hash;
+      }catch(_){}
+      destination=base+"/auth/partner-signin.html?returnTo="+encodeURIComponent(safeReturn);
+    }
     else if(accountType==="customer")destination=base+"/auth/login.html?role=customer";
     else if(accountType==="enterprise")destination=base+"/auth/login.html?role=enterprise";
     status.textContent="Email confirmed. Verifying your KRIM role, organisation membership and MFA…";
