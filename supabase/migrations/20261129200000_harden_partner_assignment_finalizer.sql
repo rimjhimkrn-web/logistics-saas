@@ -110,7 +110,7 @@ begin
 
   -- Bind finalization to the exact accepted quote, shipment, partner and
   -- opportunity. A newer unrelated opportunity must never be awarded.
-  select * into v_opportunity
+  select o.* into v_opportunity
   from public.krim_partner_opportunities o
   join public.krim_partner_quotes pq on pq.opportunity_id=o.id
   where pq.id=v_assignment.partner_quote_id
