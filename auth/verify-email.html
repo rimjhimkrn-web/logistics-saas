@@ -28,8 +28,6 @@ footer{text-align:center;color:#64748b;font-size:12px}
 </style>
 <link rel="stylesheet" href="../core/krim-global-interface.css">
 <link rel="stylesheet" href="../core/krim-global-interface.css">
-
-<!-- KRIM_GLOBAL_BRAND_ROLLOUT -->
 <link rel="stylesheet" href="/logistics-saas/assets/krim-global-brand.css?v=20261111-global-brand-v1">
 <script defer src="/logistics-saas/assets/krim-global-brand.js?v=20261111-global-brand-v1"></script>
 </head>
@@ -66,6 +64,15 @@ footer{text-align:center;color:#64748b;font-size:12px}
   feedback.style.background=ok?"#ecfdf5":"#fff1f2";
   feedback.style.color=ok?"#065f46":"#9f1239";
  }
+ function signInDestination(user){
+  const role=String(user?.user_metadata?.krim_account_type||user?.user_metadata?.account_type||"").trim().toLowerCase();
+  const base=window.KRIM_BASE_PATH||"";
+  if(role==="partner")return base+"/auth/partner-signin.html";
+  if(role==="driver")return base+"/auth/driver-signin.html";
+  if(role==="customer")return base+"/auth/login.html?role=customer";
+  if(role==="enterprise")return base+"/auth/login.html?role=enterprise";
+  return base+"/auth/login.html";
+ }
  form.addEventListener("submit",async function(event){
   event.preventDefault();
   if(!client){show("The secure authentication service did not load. Refresh the page and try again.",false);return;}
@@ -76,9 +83,11 @@ footer{text-align:center;color:#64748b;font-size:12px}
   try{
    const result=await client.auth.verifyOtp({email:address,token:code,type:"signup"});
    if(result.error) throw result.error;
-   show("Email verified successfully. Redirecting to sign in…",true);
+   const user=result.data?.user;
+   if(!user)throw new Error("Email verification succeeded but KRIM could not identify the account role. Sign in with the email used to register.");
+   show("Email verified successfully. Opening the correct KRIM sign-in page…",true);
    form.hidden=true;
-   setTimeout(function(){location.replace("login.html");},900);
+   setTimeout(function(){location.replace(signInDestination(user));},700);
   }catch(error){
    show(error&&error.message?error.message:"Email verification failed. The code may be invalid or expired.",false);
    button.disabled=false;button.textContent="Verify email";
