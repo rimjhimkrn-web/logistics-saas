@@ -583,16 +583,24 @@ small,.eyebrow,.tag,.badge,.pill,.state,.num,.section-tag{letter-spacing:.045em}
         if (organizationError) throw organizationError;
         const acceptedPartnerTypes = ["partner", "carrier", "forwarder", "logistics_provider", "warehouse", "warehouse_operator"];
         const partnerOrganizations = (organizations || []).filter(org =>
+          String(org.status || "").toLowerCase() === "active" &&
           (acceptedPartnerTypes.includes(String(org.organization_type_code || "").toLowerCase()) || acceptedPartnerTypes.includes(String(org.organization_type || "").toLowerCase()))
         );
+        let partnerOrg = partnerOrganizations[0] || null;
         if (partnerOrganizations.length > 1) {
-          throw new Error("Your account has multiple partner organizations. Onboarding is paused to prevent documents or verification details being attached to the wrong organization. Contact KRIM support to establish the correct organization context.");
+          const { data: preferenceRow, error: preferenceError } = await onboardingClient
+            .from("krim_user_app_preferences")
+            .select("preferences")
+            .eq("user_id", onboardingSession.user.id)
+            .maybeSingle();
+          if (preferenceError) throw preferenceError;
+          const selectedId = String(preferenceRow?.preferences?.activeOrganizationId || "");
+          partnerOrg = partnerOrganizations.find(org => String(org.id) === selectedId) || null;
+          if (!partnerOrg) {
+            throw new Error("Your account has multiple active partner organizations. Select the correct organisation in your Partner Workspace, save it as your active organisation, then return here. No documents have been uploaded or attached.");
+          }
         }
-        const partnerOrg = partnerOrganizations[0];
         if (!partnerOrg) throw new Error("This account does not have an active partner organization. Register as a carrier partner first.");
-        if (String(partnerOrg.status || "").toLowerCase() !== "active") {
-          throw new Error("Your partner organization is not active. Verification submission is unavailable until its status is resolved by KRIM support.");
-        }
         onboardingOrganizationId = Number(partnerOrg.id);
         const statusLabel = value => String(value || "not_started").split(/[_-]+/).map(part => part ? part.charAt(0).toUpperCase() + part.slice(1) : "").join(" ");
         const verification = String(partnerOrg.partner_verification_status || "not_started").toLowerCase();
