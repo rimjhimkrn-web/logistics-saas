@@ -188,3 +188,64 @@ A GitHub Actions workflow and disposable PostgreSQL 16 test script have been add
 The workflow starts a fresh PostgreSQL service container and runs a synthetic relational contract model. It verifies a valid shipment/leg/partner/capacity/reservation/assignment/dispatch-authorization/POD chain and asserts that selected cross-assignment, cross-partner and cross-shipment references are rejected by composite foreign keys.
 
 **Scope limitation:** this is a model-level contract test. It does not replay the complete KRIM production or staging schema, execute the original historical migrations, test RLS or function authorization, or prove dispatch finalizer behaviour. A passing run is necessary but not sufficient for migration approval. The full schema replay and end-to-end negative tests remain mandatory.
+
+
+## Production legacy dispatch bypass audit (read-only, 2026-12-01)
+
+### Privileged finalizers
+
+The production catalog confirms:
+
+- `krim_dispatch_shipment(bigint,text,jsonb)` is SECURITY DEFINER and executable by `service_role` only (not `authenticated` or `anon`).
+- `krim_internal_dispatch_assigned_shipment(bigint)` is SECURITY DEFINER and executable by `service_role` only.
+- `krim_transition_shipment(bigint,text,text,jsonb)` is also service-role only.
+- `krim_authorize_leg_dispatch(bigint,text)` is SECURITY DEFINER and executable by `authenticated` and `service_role`.
+- All these privileged routines use an explicitly configured empty `search_path`.
+
+The service-role-only ACL reduces direct client invocation, but does not prove safe use by backend callers. Every Edge Function, workflow, scheduled job and server-side caller must be traced and checked for caller authentication, tenant ownership, permission, argument binding and idempotency.
+
+### Finalizer contract gaps
+
+The live definitions show both legacy finalizers use the older `krim_partner_shipment_capacity_commitments` path and do not consume or revalidate a current `krim_shipment_leg_dispatch_authorizations` record.
+
+- `krim_dispatch_shipment` checks shipment/leg assignment, partner organization access, `shipment.dispatch` permission, accepted assignment, legacy capacity commitment, partner compliance and capability. It then transitions the shipment-wide status to `dispatched` and creates/updates a legacy `shipment_dispatches` row.
+- `krim_internal_dispatch_assigned_shipment` checks accepted assignment, legacy capacity commitment, an accepted driver/vehicle assignment, driver and vehicle documents/capacity, internal shipment readiness and operations readiness. It then updates the shipment-wide status to `dispatched` and records a tracking event.
+- `krim_operations_dispatch_readiness` requires current exact-leg authorization and capacity reservation only for an active multi-leg plan. For a single-leg shipment it instead checks legacy capability and the other readiness blockers; the canonical exact-leg authorization is not required by this readiness result.
+- Production also has shipment-level guards for readiness, capacity confirmation and blocking shipment-wide dispatch for active multi-leg shipments. Those guards are additional controls, but do not establish the canonical exact-leg authorization contract for every single-leg finalizer path.
+
+**Assessment:** both finalizers are privileged and have meaningful checks, but they remain legacy shipment-wide dispatch paths. They are not safe to approve as canonical dispatch finalizers until every path requires the exact-leg authorization/reservation contract and revalidates it immediately before the state transition. The multi-leg guard must remain in place.
+
+### Legacy false-delivery chain
+
+The live production catalog confirms:
+
+- `shipment_dispatches` has authenticated SELECT/INSERT/UPDATE/DELETE table grants, with RLS enabled.
+- Its authenticated INSERT policy only checks that `partner_id` belongs to the current user's `partners` record. It does not bind `shipment_id` to a shipment assignment for that same partner, nor require a canonical KRIM shipment-leg authorization.
+- `shipment_dispatches.dispatch_status` permits `delivered`.
+- An AFTER INSERT OR UPDATE trigger invokes `sync_shipment_status_from_dispatch()`; the trigger function updates the linked `shipment_requests.status` to `delivered` when dispatch status becomes delivered, without verifying canonical POD.
+- A second trigger invokes `sync_shipment_delivery_time()`, which sets `shipment_requests.delivered_at` from the dispatch record or current time.
+- `shipment_requests` grants authenticated users SELECT and UPDATE. Its partner UPDATE policy scopes the row to the partner's own `partner_id`, but does not restrict the status transition to a POD-verified path.
+- The legacy status-transition validator permits `picked_up → delivered` and `in_transit → delivered` transitions without a canonical POD verification check.
+
+**Assessment:** this is a confirmed legacy false-delivery control gap. The policies scope a partner's own records, but do not enforce exact shipment assignment or verified POD. A partner may be able to create a dispatch record tied to an unrelated legacy shipment request and set it to delivered, or update its own legacy request directly to delivered. No exploit has been demonstrated; no rows currently exist in `shipment_dispatches`.
+
+### Current data snapshot
+
+- `shipment_dispatches`: 0 rows; 0 delivered rows.
+- `shipment_requests`: 8 rows; 3 currently marked delivered.
+- Those three legacy status values are not proof of verified delivery. Their evidence and relation to canonical shipment records must be reconciled before any reporting, cleanup or status correction. Do not delete, overwrite or relabel them based on this static audit alone.
+
+### Required remediation (proposal only)
+
+1. Trace every service-role caller of both finalizers and the legacy status mutation pathways.
+2. Replace or adapt both finalizers so the exact leg's accepted assignment, confirmed partner-owned reservation, capacity binding and current dispatch authorization are mandatory and revalidated within the final transaction.
+3. Keep shipment-level state consistent with multi-leg lifecycle; one leg dispatch must not imply the entire shipment has departed.
+4. Remove the authenticated ability to create or mutate legacy dispatch delivery state without a verified canonical POD. Prefer a controlled compatibility RPC or read-only legacy surface after caller migration.
+5. Prevent direct authenticated `shipment_requests.status` updates from reaching delivered; make verified POD review the only delivery-completion authority.
+6. Before changing triggers, preserve and migrate the existing customer/partner notification, history and reporting dependencies.
+7. Reconcile the 3 legacy `shipment_requests` delivered records with evidence, without presuming they are true or false deliveries.
+8. Add negative tests for wrong partner/shipment linkage, unauthorized status transitions, missing POD, unverified POD, reviewer self-approval, stale/revoked dispatch authorization and multi-leg shipment-wide status changes.
+
+### Evidence limitations
+
+This is a static catalog and function-definition audit. No DML, role changes, policy changes, trigger changes, function changes, migrations, deployment or exploit simulation were performed. A read-only definition review cannot establish whether a live API caller can reach a service-role function; caller tracing and isolated runtime tests remain mandatory.
