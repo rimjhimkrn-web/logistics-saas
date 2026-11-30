@@ -176,3 +176,15 @@ Read-only comparison found:
 | Production deployment | NO-GO |
 
 **No database, permission, deployment or application changes were made as part of this reconstruction.**
+
+
+## Isolated contract test harness (added 2026-12-01)
+
+A GitHub Actions workflow and disposable PostgreSQL 16 test script have been added:
+
+- `.github/workflows/krim-dispatch-identity-contract-tests.yml`
+- `tests/dispatch-identity/contract.sql`
+
+The workflow starts a fresh PostgreSQL service container and runs a synthetic relational contract model. It verifies a valid shipment/leg/partner/capacity/reservation/assignment/dispatch-authorization/POD chain and asserts that selected cross-assignment, cross-partner and cross-shipment references are rejected by composite foreign keys.
+
+**Scope limitation:** this is a model-level contract test. It does not replay the complete KRIM production or staging schema, execute the original historical migrations, test RLS or function authorization, or prove dispatch finalizer behaviour. A passing run is necessary but not sufficient for migration approval. The full schema replay and end-to-end negative tests remain mandatory.
