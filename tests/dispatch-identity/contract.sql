@@ -163,3 +163,32 @@ BEGIN
 END $$;
 
 SELECT 'PASS: composite dispatch identity contract model tests completed' AS result;
+
+
+-- Further negative path: binding and reservation must be the same exact identity.
+DO $$
+BEGIN
+  BEGIN
+    INSERT INTO krim_shipment_leg_dispatch_authorizations VALUES
+    ('80000000-0000-0000-0000-000000000004',
+     '60000000-0000-0000-0000-000000000001',
+     '50000000-0000-0000-0000-000000000002',
+     '70000000-0000-0000-0000-000000000001',
+     '20000000-0000-0000-0000-000000000001',
+     '10000000-0000-0000-0000-000000000001',
+     '40000000-0000-0000-0000-000000000001');
+    RAISE EXCEPTION 'FAIL: capacity binding accepted a different reservation';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+
+  BEGIN
+    INSERT INTO krim_capacity_reservations VALUES
+    ('50000000-0000-0000-0000-000000000003',
+     '20000000-0000-0000-0000-000000000001',
+     '10000000-0000-0000-0000-000000000001',
+     '40000000-0000-0000-0000-000000000002',
+     '30000000-0000-0000-0000-000000000001');
+    RAISE EXCEPTION 'FAIL: reservation accepted capacity owned by another partner';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+END $$;
