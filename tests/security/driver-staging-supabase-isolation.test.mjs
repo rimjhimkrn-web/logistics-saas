@@ -68,7 +68,7 @@ console.log("PASS: shared platform client fails closed instead of hardcoding Pro
 
 const authGuard = fs.readFileSync(path.resolve(here, "../../assets/krim-driver-staging-auth-guard.js"), "utf8");
 assert.match(authGuard, /hostname\.endsWith\("\.krim-staging\.pages\.dev"\)/);
-assert.match(authGuard, /window\.KRIM_AUTH_DISABLED !== true/);
+assert.match(authGuard, /if \(!stagingHost\) return/);
 assert.match(authGuard, /stopImmediatePropagation/);
 assert.doesNotMatch(authGuard, /fetch\s*\(|\.rpc\s*\(/);
 for (const authPage of ["../../auth/driver-signin.html", "../../auth/driver-signup.html"]) {
@@ -129,6 +129,15 @@ for (const [number, slug] of driverPreviewPages) {
   assert.match(html, /Public visual preview|PUBLIC VISUAL PREVIEW/);
 }
 const staticInbox = fs.readFileSync(path.resolve(here, "../../app/driver/staging/page-02-assignment-inbox.html"), "utf8");
+assert.match(staticInbox, /krim-driver-staging-auth-guard\.js/);
 assert.doesNotMatch(staticInbox, /supabase-js|auth\.getSession|\.rpc\s*\(/i);
 console.log("PASS: all 17 authenticated driver pages load the staging guard before inline page logic.");
 console.log("PASS: the static assignment inbox remains independent of Supabase.");
+
+const staticGuardWindow = {
+  location: { hostname: "fix-driver-staging-supabase.krim-staging.pages.dev", pathname: "/app/driver/staging/page-02-assignment-inbox.html" },
+  KRIM_SUPABASE: null
+};
+vm.runInNewContext(authGuard, { window: staticGuardWindow, document: stagingGuardDocument });
+assert.equal(staticGuardWindow.KRIM_DRIVER_STAGING_AUTH_GUARD, true);
+console.log("PASS: static driver inbox is guarded on staging without adding Supabase.");
