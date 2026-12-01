@@ -111,3 +111,24 @@ assert.equal(productionGuardWindow.KRIM_DRIVER_STAGING_AUTH_GUARD, undefined);
 assert.equal((await productionGuardWindow.KRIM_SUPABASE.auth.getSession()).data.session, "production-session");
 console.log("PASS: staging preview returns no session and blocks sign-in/sign-up before page scripts run.");
 console.log("PASS: production auth behavior remains untouched.");
+
+const driverPreviewPages = [
+  [1, "driver-dashboard"], [3, "assignment-details"], [4, "assignment-acceptance"],
+  [5, "driver-vehicle-readiness"], [6, "pickup-collection"], [7, "shipment-milestones"],
+  [8, "route-stop-management"], [9, "live-tracking"], [10, "exceptions-incidents"],
+  [11, "proof-of-delivery"], [12, "failed-delivery-returns"], [13, "delivery-history"],
+  [14, "earnings-settlements"], [15, "performance-quality"], [16, "notifications-support"],
+  [17, "driver-profile-compliance"], [18, "security-audit"]
+];
+for (const [number, slug] of driverPreviewPages) {
+  const htmlPath = `../../app/driver/staging/page-${String(number).padStart(2, "0")}-${slug}.html`;
+  const html = fs.readFileSync(path.resolve(here, htmlPath), "utf8");
+  const configAt = html.indexOf('<script src="../../../config.js"></script>');
+  const guardAt = html.indexOf('<script src="../../../assets/krim-driver-staging-auth-guard.js"></script>');
+  assert.ok(configAt >= 0 && guardAt > configAt && guardAt < html.indexOf("</head>"), `page ${number} must load the guard synchronously after config`);
+  assert.match(html, /Public visual preview|PUBLIC VISUAL PREVIEW/);
+}
+const staticInbox = fs.readFileSync(path.resolve(here, "../../app/driver/staging/page-02-assignment-inbox.html"), "utf8");
+assert.doesNotMatch(staticInbox, /supabase-js|auth\.getSession|\.rpc\s*\(/i);
+console.log("PASS: all 17 authenticated driver pages load the staging guard before inline page logic.");
+console.log("PASS: the static assignment inbox remains independent of Supabase.");
