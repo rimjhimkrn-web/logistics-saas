@@ -147,3 +147,45 @@ The latest repository dependency-scan artifact was inspected. It records exactly
 - `public/shipper/booking-request.html`.
 
 No literal callsite for either directly executable non-idempotent creator (`krim_create_global_shipment` or the 7-argument `krim_create_global_shipment_from_places`) appears in that inventory. This reduces evidence of current in-repository direct use but does not prove there are no dynamic RPC names, external clients, stale deployed bundles, or unindexed consumers. The source scanner identified 18 dynamic/nonliteral callsites overall, so revocation still requires review of those and a staged allowlist test.
+
+
+## 9. Disposable PostgreSQL atomic-creation contract harness — passed
+
+Added:
+- `tests/shipment-creation/atomic-creation-contract.sql`
+- `.github/workflows/krim-shipment-creation-contract-harness.yml`
+
+The PostgreSQL 17 job creates a synthetic isolated schema, executes a SECURITY DEFINER idempotent creator, enforces a BEFORE INSERT market/corridor/dossier trigger, creates a single-mode leg and one shipment-created event, then rolls back the entire test transaction.
+
+**17 assertions passed**, covering:
+1. valid customer positive creation;
+2. exact retry returns the same shipment;
+3. only one shipment exists for the organization/booking UUID;
+4. exactly one initial road leg;
+5. one shipment-created event;
+6. retry creates no duplicate leg/event;
+7. changed payload on same booking UUID rejected;
+8. partner organization rejected;
+9. suspended organization rejected;
+10. zero weight rejected;
+11. unsupported transport mode rejected;
+12. revoked membership rejected;
+13. partner actor cannot create a customer shipment;
+14. inactive destination market rejected;
+15. missing exact corridor rejected;
+16. mode without approved current dossier rejected;
+17. multimodal shipment stays in planning and does not fabricate a single leg.
+
+GitHub Actions run `46586954268` completed successfully on commit `503849ed72422a59394a7d8ca2f393feeabb491a`. All seven companion workflows on that same commit also passed: production smoke checks, static links, dispatch identity tests, tenant-isolation harness, customer intake contract, legacy dependency scan and RPC dependency scan.
+
+### Strict limitations
+
+This harness proves the proposed contract model is internally executable in a clean PostgreSQL 17 instance. It is **not** a replay of KRIM's actual schema, actual corridor triggers, actual authorization functions, actual RLS or migration history. It does not prove concurrency under multiple database sessions, actual geocoding/location catalogue behavior, exact market country-pack data, provider delivery or live JWT behavior. Those remain required before implementation/release. The harness is a design guard, not approval to enable bookings.
+
+## 10. Current decision
+
+- Synthetic atomic contract: PASS.
+- Actual KRIM RPC/trigger contract: still mismatched and unreconciled.
+- Production and staging changes: none.
+- Production and staging migration: NO-GO.
+- Live customer booking: remains intentionally disabled.
