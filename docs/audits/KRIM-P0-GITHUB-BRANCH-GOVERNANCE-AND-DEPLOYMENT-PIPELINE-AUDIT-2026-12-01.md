@@ -16,7 +16,7 @@ The website deployment workflow publishes GitHub Pages automatically on every pu
 - `main` API metadata: `protected=false`; protection `enabled=false`; required status-check enforcement `off`.
 - Repository rulesets API returned an empty array.
 - The branch inventory returned a large set of feature, audit, staging and release branches; sampled branches were not protected.
-- The previously used branch `staging/owner-admin-url-fix` was not found by the exact branch lookup in this pass. This does not establish whether Cloudflare's staging project still exists; it establishes only that this named Git branch was not returned.
+- Follow-up exact branch lookup confirms `staging/owner-admin-url-fix` exists. Additional staging-related branches include `staging/driver-ecosystem`, `driver-ecosystem-staging`, `testing/secure-staging-supabase-target`, `warehouse-page-01-staging`, and ecosystem-specific staging branches. Branch existence alone does not prove the Cloudflare project is connected to any particular branch.
 - GitHub Environments/Pages deployment metadata and deployment records were not available through the approved read-only GitHub connector routes. Required reviewers, wait timers, deployment branch restrictions and latest live deployment SHA therefore remain **UNKNOWN**.
 
 ## 2. Production website deployment path
@@ -78,14 +78,13 @@ Recent PR runs for the Auth, Storage and runtime-configuration audit branches sh
 
 The recovered tracking-source contract workflow also passed on its latest recorded branch SHA after earlier failed iterations.
 
-These are test outcomes for the specific PR commits, not required branch protection checks. No live Pages deployment was initiated by this audit. The latest Pages deployment SHA could not be verified.
+These are test outcomes for the specific PR commits, not required branch protection checks. No live Production Pages deployment was initiated by this audit. However, a Cloudflare Pages bot comment on PR #282 confirms that the `krim-staging` project successfully deployed commit `ce8002a` to preview `https://856f18c8.krim-staging.pages.dev` and branch preview `https://audit-deployment-pipeline-an.krim-staging.pages.dev` at 2026-12-01 10:11:29 UTC. This verifies that Cloudflare Git integration is active for that PR branch and that the project can create branch previews. It does not reveal the project's configured production branch, environment-variable values, build/output settings, or the current production deployment.
 
 ## 6. Staging separation and unknowns
 
-- GitHub branch lookup for `staging/owner-admin-url-fix` returned 404.
-- No `staging` branch was confirmed by the lookup.
-- Staging branch-like names and environment labels are not proof of a live staging deployment.
-- Cloudflare Pages project `krim-staging`, its connected Git repository/branch, production branch, preview-branch policy, environment variables, build command/output directory, deployment approvals and current deployment SHA were not accessible through the connected GitHub actions.
+- `staging/owner-admin-url-fix` and multiple ecosystem staging branches are confirmed present.
+- Cloudflare Pages bot evidence confirms the project `krim-staging` is connected to the repository and successfully built a PR branch preview for PR #282. The Cloudflare project deployment event identifies the commit and preview URLs.
+- Cloudflare project production branch, preview-branch allow/deny rules, build command/output directory, production/preview environment-variable names and values, domain bindings, latest production deployment SHA and rollback configuration remain unverified because the connected tools do not expose the Cloudflare dashboard/API configuration.
 - GitHub Pages `github-pages` Environment reviewers and branch restrictions were not verified.
 - GitHub secrets and environment-scoped secrets were not inspected; values must never be retrieved or copied.
 
@@ -108,4 +107,4 @@ These are test outcomes for the specific PR commits, not required branch protect
 - No workflow dispatched, no deployment created, no branch protection or ruleset changed, no secret read, no repository settings changed.
 - No PR merged.
 
-**Decision: DEPLOYMENT GOVERNANCE NO-GO.** Main is unprotected, Pages auto-deploys on main pushes, and branding automation pushes directly to main. Cloudflare staging binding and GitHub deployment-environment approvals remain unknown.
+**Decision: DEPLOYMENT GOVERNANCE NO-GO.** Main is unprotected, GitHub Pages auto-deploys on main pushes, and branding automation pushes directly to main. Cloudflare `krim-staging` repository integration and successful PR branch-preview deployment are confirmed, but production-branch/environment configuration and GitHub deployment-environment approvals remain unknown.
