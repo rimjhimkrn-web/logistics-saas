@@ -189,3 +189,47 @@ This harness proves the proposed contract model is internally executable in a cl
 - Production and staging changes: none.
 - Production and staging migration: NO-GO.
 - Live customer booking: remains intentionally disabled.
+
+
+## 11. Historical migration source recovery — important permission and sequencing evidence
+
+The repository Git tree was inspected at both the current main base commit and historical Phase00 commit. Exact source SQL was recovered for the following relevant migrations (some repository timestamps differ from the applied production ledger versions, so reconcile by migration name/content rather than timestamp alone):
+
+- `20261025114551_retire_legacy_shipment_rpc_without_transport_mode.sql`
+- `20261025114802_retire_legacy_shipment_rpc_and_lock_trigger_function.sql`
+- `20261025141756_retire_legacy_place_shipment_overloads.sql`
+- `20261025143059_enforce_active_markets_for_shipment_booking.sql`
+- `20261104223000_krim_unify_market_activation_booking_gate.sql`
+- `20261104231500_krim_enforce_market_activation_shipment_trigger.sql`
+- `20261105001500_enforce_corridor_dossier_on_shipment_writes.sql`
+- `20261105114500_enable_secured_customer_shipment_booking_rpc.sql`
+
+Production ledger name mapping confirms these were applied under version IDs including:
+- `20261025114551`, `20261025114802`, `20261025141756`, `20261025143059`;
+- production version `20261104160356` for corridor dossier write enforcement;
+- production version `20261105040557` for `enable_secured_customer_shipment_booking_rpc`;
+- production versions `20261104153210` and `20261104153318` for the unified market gate and market activation shipment trigger.
+
+### 11.1 Migration-order defect now traced to source
+
+The recovered place creator migration calls the lower-level place creator, then updates `requested_transport_mode` after it returns. The 7-argument route wrapper then updates `requested_route_type` after that. The lower-level core insert therefore occurs before mode and route type are stored.
+
+The later corridor migration adds a BEFORE INSERT OR UPDATE trigger that requires a non-empty requested mode and an exact active corridor with an approved dossier. This establishes the exact migration-order conflict, not just a code inference: a prior creation chain that writes mode after insert was followed by a trigger that requires mode during insert, with no atomic replacement migration found in the recovered source set.
+
+### 11.2 Production-versus-staging EXECUTE privilege drift confirmed
+
+A fresh explicit ACL inspection (not just `has_function_privilege`) shows:
+
+| Function | Production authenticated EXECUTE | Staging authenticated EXECUTE |
+|---|---:|---:|
+| `krim_create_global_shipment(...)` | Yes | No |
+| `krim_create_global_shipment_from_places(..., mode, route_type)` (7 args) | Yes | No |
+| `krim_create_global_shipment_idempotent(..., booking UUID)` | Yes | Yes |
+
+The recovered migration history explains the core creator grant: `enable_secured_customer_shipment_booking_rpc` explicitly grants authenticated EXECUTE on `krim_create_global_shipment`, even though an earlier retirement migration revoked it. The 7-argument wrapper is not revoked by `retire_legacy_place_shipment_overloads` (that migration revokes only the 5- and 6-argument overloads). Production retains authenticated ACL entries for both direct non-idempotent functions; staging has them revoked.
+
+This is a concrete production/staging security drift. The intended public surface should be the idempotent wrapper only. Before changing production, confirm the canonical wrapper can invoke lower-level functions as owner, test on a disposable clone, reconcile migration ledgers and use a new reviewed forward migration. No privileges were changed in this audit.
+
+### 11.3 Source recovery remains incomplete
+
+The original production migration ledger contains the logical migration `add_idempotent_global_shipment_booking` (`20261022045656`) and related route metadata migrations, but those exact source files were not found in the current main or Phase00 Git trees inspected. The live definitions remain available from the production catalog, but any reconstruction must be labelled as reconstructed SQL, not recovered original migration source. This is still a blocker for a safe historical replay.
