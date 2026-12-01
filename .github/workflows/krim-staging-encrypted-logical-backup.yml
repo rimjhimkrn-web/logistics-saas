@@ -1,0 +1,118 @@
+name: KRIM staging encrypted logical backup
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  encrypted-staging-backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Validate required staging-only secrets
+        shell: bash
+        env:
+          STAGING_DB_URL: ${{ secrets.KRIM_STAGING_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.KRIM_STAGING_BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          set +x
+          if [[ -z "${STAGING_DB_URL}" ]]; then
+            echo "::error::Missing repository secret KRIM_STAGING_DB_URL."
+            exit 1
+          fi
+          if [[ ${#BACKUP_PASSPHRASE} -lt 24 ]]; then
+            echo "::error::KRIM_STAGING_BACKUP_PASSPHRASE must contain at least 24 characters."
+            exit 1
+          fi
+          python - <<'PY'
+          import os, sys
+          from urllib.parse import urlsplit
+          value = os.environ["STAGING_DB_URL"]
+          expected_ref = "qrpcivhdxobiaofppbkl"
+          try:
+              p = urlsplit(value)
+              valid = (
+                  p.scheme in ("postgres", "postgresql")
+                  and bool(p.hostname)
+                  and bool(p.username)
+                  and p.password is not None
+                  and bool(p.path.strip("/"))
+                  and expected_ref in p.hostname + (p.username or "")
+                  and not any(ch.isspace() for ch in value)
+              )
+          except Exception:
+              valid = False
+          if not valid:
+              print("::error::Database URI is invalid or does not identify the KRIM staging project. No connection attempted.")
+              sys.exit(1)
+          print("Staging project identity and URI format verified; credentials were not displayed.")
+          PY
+
+      - name: Create encrypted full logical database backup
+        shell: bash
+        env:
+          STAGING_DB_URL: ${{ secrets.KRIM_STAGING_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.KRIM_STAGING_BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          workdir="$(mktemp -d)"
+          trap 'rm -rf "$workdir"' EXIT
+
+          # Use PostgreSQL 17 client to match the staging server major version.
+          docker run --rm --network host \
+            -e STAGING_DB_URL \
+            -v "$workdir:/backup" \
+            postgres:17 \
+            sh -ceu 'pg_dump --format=custom --no-owner --no-acl --compress=6 --dbname="$STAGING_DB_URL" --file=/backup/krim-staging.dump'
+
+          test -s "$workdir/krim-staging.dump"
+          object_count="$(pg_restore --list "$workdir/krim-staging.dump" | awk 'END {print NR}')"
+          if [[ "$object_count" -lt 100 ]]; then
+            echo "::error::Backup archive inventory unexpectedly small; refusing artifact."
+            exit 1
+          fi
+
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback \
+            --passphrase-fd 0 --symmetric --cipher-algo AES256 --s2k-mode 3 \
+            --s2k-count 65011712 --output "$workdir/krim-staging.dump.gpg" \
+            "$workdir/krim-staging.dump"
+
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback \
+            --passphrase-fd 0 --decrypt --output "$workdir/verified.dump" \
+            "$workdir/krim-staging.dump.gpg"
+          cmp --silent "$workdir/krim-staging.dump" "$workdir/verified.dump"
+
+          (
+            cd "$workdir"
+            sha256sum krim-staging.dump.gpg > SHA256SUMS
+          )
+          cat > "$workdir/manifest.txt" <<EOF
+          project_ref=qrpcivhdxobiaofppbkl
+          backup_scope=full PostgreSQL logical database
+          archive_format=pg_dump custom
+          postgres_client_major=17
+          archive_inventory_lines=$object_count
+          encryption=GPG symmetric AES-256 with integrity protection
+          plaintext_roundtrip_verification=passed
+          storage_object_bytes_included=no
+          external_edge_function_sources_and_secrets_included=no
+          created_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          EOF
+
+          rm -f "$workdir/krim-staging.dump" "$workdir/verified.dump"
+          mkdir -p encrypted-backup
+          cp "$workdir/krim-staging.dump.gpg" "$workdir/SHA256SUMS" "$workdir/manifest.txt" encrypted-backup/
+          echo "Encrypted staging backup created and round-trip verified. No plaintext database dump will be uploaded."
+
+      - name: Upload encrypted backup artifact only
+        uses: actions/upload-artifact@v4
+        with:
+          name: krim-staging-logical-backup-${{ github.run_id }}
+          path: encrypted-backup/*
+          if-no-files-found: error
+          retention-days: 7
