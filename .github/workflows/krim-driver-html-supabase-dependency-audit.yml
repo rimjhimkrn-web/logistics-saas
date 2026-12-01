@@ -32,7 +32,7 @@ jobs:
           import json
           data=json.load(open("driver-supabase-dependency-audit.json"))
           print(json.dumps(data["summary"], indent=2))
-          if data["summary"]["production_only_client_script_occurrences"]:
+          if data["summary"]["production_only_client_file_occurrences"]:
               raise SystemExit("FAIL: production-only Supabase client detected in driver HTML dependency graph")
           PY
       - name: Upload sanitized audit
