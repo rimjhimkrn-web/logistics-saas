@@ -213,7 +213,7 @@ BEGIN
  INSERT INTO krim_markets(id,country_id,code,name,status,is_active) VALUES
  (1,1,'AE','United Arab Emirates','active',true),(2,2,'DE','Germany','active',true),
  (3,3,'GB','United Kingdom','active',true),(4,4,'IN','India','active',true),
- (5,5,'Singapore','Singapore','active',true),(6,6,'US','United States','active',true);
+ (5,5,'SG','Singapore','active',true),(6,6,'US','United States','active',true);
  INSERT INTO krim_country_operating_packs(jurisdiction_code,pack_status)
  SELECT code,'research_pending' FROM krim_countries;
  INSERT INTO krim_country_pack_controls(pack_id,mandatory,review_status,applicability)
