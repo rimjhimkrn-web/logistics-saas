@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'tests/market-baseline/**'
+      - 'docs/proposals/krim-staging-market-baseline-reconstruction-2026-12-01.sql'
       - '.github/workflows/krim-market-baseline-contract-harness.yml'
       - 'docs/audits/KRIM-P0-COUNTRY-CATALOGUE-PROVENANCE-AND-STAGING-MARKET-BASELINE-RECONSTRUCTION-2026-12-01.md'
   push:
@@ -49,3 +50,10 @@ jobs:
           psql -h localhost -U krim_test -d krim_market_baseline_test -v ON_ERROR_STOP=1 -f tests/market-baseline/staging-market-activation-gate-exact-prosrc.sql
           psql -h localhost -U krim_test -d krim_market_baseline_test -v ON_ERROR_STOP=1 -f tests/market-baseline/recovered-market-seed-exact-dml.sql
           psql -h localhost -U krim_test -d krim_market_baseline_test -v ON_ERROR_STOP=1 -f tests/market-baseline/staging-market-baseline-full-scope-contract.sql
+      - name: Replay exact guarded proposal against disposable staging-shaped pre-state
+        env:
+          PGPASSWORD: krim_test_only
+        run: |
+          psql -h localhost -U krim_test -d krim_market_baseline_test -v ON_ERROR_STOP=1 -f tests/market-baseline/staging-market-baseline-proposal-prestate-fixture.sql
+          psql -h localhost -U krim_test -d krim_market_baseline_test -v ON_ERROR_STOP=1 -f docs/proposals/krim-staging-market-baseline-reconstruction-2026-12-01.sql
+          psql -h localhost -U krim_test -d krim_market_baseline_test -v ON_ERROR_STOP=1 -c "DO \\$\\$ BEGIN IF (SELECT count(*) FROM public.krim_countries) <> 246 OR (SELECT count(*) FROM public.krim_markets) <> 0 OR (SELECT count(*) FROM public.krim_country_operating_packs) <> 246 OR (SELECT count(*) FROM public.krim_country_pack_controls) <> 4428 OR (SELECT count(*) FROM public.krim_market_readiness_assessments) <> 0 OR (SELECT count(*) FROM public.krim_market_activation_controls) <> 0 THEN RAISE EXCEPTION 'Proposal did not roll back to the exact pre-state'; END IF; END \\$\\$;"
