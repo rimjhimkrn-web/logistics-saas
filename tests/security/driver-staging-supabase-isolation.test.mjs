@@ -70,6 +70,8 @@ const authGuard = fs.readFileSync(path.resolve(here, "../../assets/krim-driver-s
 assert.match(authGuard, /hostname\.endsWith\("\.krim-staging\.pages\.dev"\)/);
 assert.match(authGuard, /if \(!stagingHost\) return/);
 assert.match(authGuard, /stopImmediatePropagation/);
+assert.match(authGuard, /select:not\(#filter\):not\(#statusFilter\)/);
+assert.match(authGuard, /button:not\(#refresh\):not\(#clearFilters\):not\(#clear\):not\(#previous\):not\(#next\)/);
 assert.doesNotMatch(authGuard, /fetch\s*\(|\.rpc\s*\(/);
 for (const authPage of ["../../auth/driver-signin.html", "../../auth/driver-signup.html"]) {
   const html = fs.readFileSync(path.resolve(here, authPage), "utf8");
