@@ -1,0 +1,31 @@
+name: KRIM driver staging Supabase isolation contract
+
+on:
+  pull_request:
+    branches:
+      - staging/driver-ecosystem
+    paths:
+      - "config.js"
+      - "platform/krim-config.js"
+      - "platform/krim-supabase.js"
+      - "tests/security/driver-staging-supabase-isolation.test.mjs"
+      - ".github/workflows/krim-driver-staging-supabase-isolation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  environment-isolation:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout proposal
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Run staging isolation contract
+        run: node tests/security/driver-staging-supabase-isolation.test.mjs
