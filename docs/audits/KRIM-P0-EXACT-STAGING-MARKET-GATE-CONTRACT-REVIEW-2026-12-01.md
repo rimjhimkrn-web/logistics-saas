@@ -33,9 +33,9 @@ These are static function-body findings. No JWTs were created, no RPC was invoke
 
 ## Important test-boundary distinction
 
-A new isolated PostgreSQL test file was added that copies the exact staging gate function body identified by the MD5 above into a disposable PostgreSQL fixture. The fixture makes six catalogue markets active but deliberately leaves locations, capabilities, reviewed sources, assessments, and pack approvals absent; it asserts that the copied gate rejects all six and returns blockers.
+A new isolated PostgreSQL test file was added with a manually adapted, behavior-oriented version of the staging gate. It is NOT a byte-for-byte copy of the live function. Live staging prosrc MD5 is 48cb3cd9a80d398eb8acfb2dc0dec70d (7,344 characters); full pg_get_functiondef MD5 is ca2eaa5e0d0e8555542442e5adab8f87. The fixture makes six catalogue markets active but deliberately leaves locations, capabilities, reviewed sources, assessments, and pack approvals absent; it asserts that the adapted gate rejects all six and returns blockers.
 
-This is stronger than the earlier synthetic business-rule test because it exercises the captured staging function body. It is still a copied-function contract test, not execution of the live KRIM database function. The copy must be refreshed if the live function definition changes.
+This is a behavior-oriented isolated contract test, not execution of the live KRIM database function and not an exact source replay. The test header was corrected to remove the earlier inaccurate exact-copy wording. A true exact-source test remains pending.
 
 Test file: tests/market-baseline/staging-market-activation-gate-contract.sql
 
