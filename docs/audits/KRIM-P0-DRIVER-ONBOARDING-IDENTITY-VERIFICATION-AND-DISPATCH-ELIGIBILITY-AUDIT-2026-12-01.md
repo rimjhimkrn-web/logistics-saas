@@ -224,3 +224,23 @@ This is a **P0 release blocker** for production driver pickup/transit. It create
 Exception reporting should remain available for safety and incident escalation even when dispatch authorization is no longer current; do not block a driver from reporting a hazard or requesting help.
 
 No production or staging function was modified or invoked in this comparison.
+
+
+### 12.1 Helper-definition comparison confirms the staging single-leg support
+
+The helper itself is also materially different:
+
+- Production `private.krim_leg_dispatch_authorization_is_current(bigint,bigint,bigint,bigint)` hash: `c7db4ab595ecb0f1100a7b94a8892617`.
+- Staging hash: `924e95457628c02929718e44ba370c9d`.
+
+Production helper joins an active route plan with `total_legs > 1` and an exact route-plan item. It has no single-leg fallback. It also does not include the staging helper's ROAD driver/vehicle binding and evidence predicate.
+
+Staging helper supports either:
+1. an exact active multi-leg route-plan item; or
+2. a single-leg shipment with no active plan, exactly one non-cancelled leg, sequence 1, no plan-item ID, and origin/destination/transport mode matching the parent shipment.
+
+For ROAD legs, staging additionally requires a matching accepted driver assignment, active driver membership, verified driver profile, future licence expiry, accepted front/back licence and identity documents, verified active vehicle, active driver–vehicle binding, and all required vehicle documents approved and current. Both helper versions check exact dispatch authorization, exact capacity binding/reservation, current partner compliance/capability, warehouse handover, and custody semantics where applicable.
+
+This means the production gap is not just a missing conditional call in the trip-event RPC: the production predicate itself is a multi-leg-only implementation, while staging has a newer single-leg-capable and driver/vehicle-aware implementation. A safe production remediation must reconcile both the helper and its callers as one reviewed unit. Applying only the staging trip-event function against the production helper would block legitimate single-leg trips because the production helper cannot recognize the single-leg identity contract.
+
+The helper comparison is read-only; no functions or grants were changed.
