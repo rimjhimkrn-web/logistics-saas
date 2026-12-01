@@ -31,7 +31,7 @@ assert.ok(session.includes('String(shipmentState.status||"").toLowerCase()!=="in
 assert.ok(session.includes('String(driver.status).toLowerCase()!=="in_transit"'));
 assert.match(session, /verification_status/);
 assert.match(session, /licence_number/);
-assert.match(session, /role[\"']\)\.eq\([\"']driver/);
+assert.ok(session.includes('.eq("role","driver")'));
 assert.match(session, /driver\.shipment_leg_id[\s\S]{0,100}partner\.shipment_leg_id/);
 assert.match(session, /consent_notice_sha256/);
 assert.match(session, /consent_notice_text/);
