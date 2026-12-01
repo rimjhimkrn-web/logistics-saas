@@ -75,7 +75,7 @@
 
     const controls = isDriverAuthPage
       ? "input,select,textarea,button"
-      : "main input:not([type=search]),main select,main textarea,main button:not(#refresh):not(#clearFilters):not(#previous):not(#next)";
+      : "main input:not([type=search]),main select:not(#filter):not(#statusFilter),main textarea,main button:not(#refresh):not(#clearFilters):not(#clear):not(#previous):not(#next)";
     document.querySelectorAll(controls).forEach((control) => {
       control.disabled = true;
       control.setAttribute("aria-disabled", "true");
