@@ -1,7 +1,7 @@
 # KRIM P0 — Full-Scope Staging Market Baseline Contract Fixture
 
 **Date:** 2026-12-01  
-**Status:** Added to disposable PostgreSQL CI harness; execution result pending.
+**Status:** Disposable PostgreSQL CI harness PASS — workflow run `46617267933` (run 50), job `postgres-contract` completed successfully on 2026-12-01.
 
 ## Why this additional fixture was added
 
@@ -33,7 +33,7 @@ This is a synthetic scope contract, not a full schema clone. It does not reprodu
 
 ## CI status
 
-Added `tests/market-baseline/staging-market-baseline-full-scope-contract.sql` and wired it into `.github/workflows/krim-market-baseline-contract-harness.yml` after the prior baseline, exact market-gate and recovered seed-DML tests. The new workflow run has not yet been confirmed in the available GitHub Actions status response; do not mark this fixture passed until a successful run log is inspected.
+Added `tests/market-baseline/staging-market-baseline-full-scope-contract.sql` and wired it into `.github/workflows/krim-market-baseline-contract-harness.yml` after the prior baseline, exact market-gate and recovered seed-DML tests. Workflow run `46617267933` succeeded. Its log confirms 246 existing + 3 added country rows, six markets, 249 packs, 4,482 controls, 22 requirements, 82 assessments, six blocked controls, ZA inactive/not a market, and transaction rollback.
 
 ## Decision
 
