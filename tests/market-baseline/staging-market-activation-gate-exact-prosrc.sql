@@ -221,7 +221,7 @@ BEGIN
  INSERT INTO krim_market_readiness_requirements(requirement_code,jurisdiction_code,mandatory,category)
  SELECT 'IN-'||g,'IN',true,'india' FROM generate_series(1,10) g;
  INSERT INTO krim_market_readiness_assessments(market_id,requirement_id,status)
- SELECT m.id,r.id,'pending' FROM krim_markets m JOIN krim_countries c ON c.id=m.country_id
+ SELECT mk.id,r.id,'pending' FROM krim_markets mk JOIN krim_countries c ON c.id=mk.country_id
  JOIN krim_market_readiness_requirements r ON r.jurisdiction_code='*' OR r.jurisdiction_code=c.code;
  FOR m IN SELECT id,code FROM public.krim_markets ORDER BY code LOOP
    v:=public.krim_test_market_activation_gate(m.id);
