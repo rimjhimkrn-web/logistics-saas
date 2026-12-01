@@ -154,3 +154,13 @@ rollback; -- dry-run only; replace with COMMIT only after disposable replay/revi
   - `supabase/migrations/20261104220000_krim_global_country_operating_pack_engine.sql`
   - `supabase/migrations/20261104205000_krim_global_market_readiness_registry.sql`
   - `supabase/migrations/20261104230000_krim_unify_market_activation_booking_gate.sql`
+
+
+## Isolated PostgreSQL contract harness added (2026-12-01)
+
+- Added `tests/market-baseline/reconstructed-market-baseline-contract.sql` and `.github/workflows/krim-market-baseline-contract-harness.yml`.
+- Workflow provisions a disposable PostgreSQL 17 service in GitHub Actions. It has no Supabase credentials, no production/staging database URL, no secrets and no external write access.
+- The SQL creates a minimal synthetic schema, starts from four existing market-country rows with deliberately non-sequential IDs, adds DE/SG/ZA without hardcoded IDs, creates the six markets by country-code join, inserts 18 pending controls per country, six blocked activation controls and 82 pending assessments, then repeats inserts to test idempotency.
+- Assertions cover uniqueness/foreign-key joins, catalogue active flags (DE/SG true, ZA false), 18 controls per synthetic country, all controls unknown/pending, six markets, six blocked controls with no activation actor/timestamps, 82 pending assessments with no evidence/reviewer data. The test rolls back.
+- **Scope limitation:** this is a contract simulation of the recovered seed semantics, not a restore of KRIM's full staging schema and not execution of the actual historical migrations or live market-gate function. It cannot prove the reconstructed script is safe on staging. The full staging schema disposable replay remains mandatory.
+- The workflow is attached to PR #277 via path-filtered pull_request and branch push triggers. At the time of this report update, GitHub had not yet returned a workflow run or commit status for the latest commit; execution remains pending/unverified.
