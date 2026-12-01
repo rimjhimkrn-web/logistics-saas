@@ -95,3 +95,22 @@ Restrict direct authenticated EXECUTE on the non-idempotent 7-argument `krim_cre
 **Canonical client integration:** not implemented in this audit.  
 **Database changes:** none.  
 **Production migration / intake cutover:** NO-GO pending source scan, hardening design review and tests.
+
+
+## 6. Existing canonical booking UI discovery
+
+The expanded source inventory confirms that canonical idempotent shipment creation is already used by:
+- `public/customer-os/customer-services/booking-request.html`;
+- `public/shipper/booking-request.html`;
+- `mobile/krim-customer/src/CustomerWorkspace.tsx`.
+
+These clients use `krim_create_global_shipment_idempotent`, retain a booking UUID across retries and avoid assuming success when no shipment ID is returned. This is the preferred product path to standardize on.
+
+The legacy adapters remain in:
+- `core/js/portal.js` request-form renderer, which calls `window.KRIM.api.createShipmentRequest`;
+- `core/js/site.js` quote/request form, which also calls `window.KRIM.api.createShipmentRequest`;
+- `core/js/platform.js` and `platform/krim-platform.js` legacy adapter definitions.
+
+Do not delete these adapters until the updated scanner identifies every page importing the scripts and those pages are redirected to or migrated onto the canonical booking workflow. The new scanner now includes script-consumer tokens (`core/js/site.js`, `core/js/portal.js`, and `renderCreateRequest`); its next workflow run is pending confirmation.
+
+This narrows the migration: retain the already-canonical customer OS, shipper and mobile booking clients; migrate or retire only legacy form surfaces and generic write bridges after their consumers are known.
