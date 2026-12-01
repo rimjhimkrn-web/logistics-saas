@@ -81,3 +81,17 @@ Do not equate catalogue status with launch readiness.
 ## Safety
 
 Read-only inspection only. No data rows, migrations, functions, triggers, RLS, grants, market controls, country packs, corridors or deployment settings were changed. No market seed was applied. Customer booking remains paused; payments, refunds and partner settlement remain disabled.
+
+## 7. Market-table schema, RLS and grant comparison
+
+A second read-only comparison covered `krim_countries`, `krim_markets`, `krim_market_activation_controls`, `krim_market_readiness_requirements`, `krim_market_readiness_assessments`, `krim_country_operating_packs`, `krim_country_pack_controls`, and `krim_market_regulatory_sources`.
+
+- Constraint counts and definitions match across all eight tables.
+- Index counts and definitions match across all eight tables.
+- Trigger counts are zero in both environments for all eight tables.
+- RLS enabled / FORCE RLS flags match across all eight tables.
+- Policies on `krim_countries` and `krim_markets` are SELECT-only for authenticated, with a true row predicate, and match by displayed policy definition.
+- **Grant difference:** production grants authenticated SELECT on `krim_countries` and `krim_markets`; staging does not. Service-role and postgres grants match. Therefore the matching SELECT policies do not provide staging clients access by themselves: the table-level SELECT grant is absent in staging.
+- Other six governance tables have no policies in either environment, are RLS-enabled and FORCE RLS, and their grant fingerprints match.
+
+This may be intentional staging hardening, but it is an application-readiness difference. Before any future staging UI verification, trace whether the admin/customer market screens use direct authenticated table reads or privileged RPCs. Do not add grants merely to make the UI work; use a reviewed, narrowly scoped access contract.
