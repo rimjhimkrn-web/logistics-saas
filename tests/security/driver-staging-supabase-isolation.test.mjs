@@ -65,3 +65,15 @@ console.log("PASS: staging hostnames override hostile environment metadata and s
 console.log("PASS: production hostname selects Production Supabase.");
 console.log("PASS: localhost selects Staging Supabase.");
 console.log("PASS: shared platform client fails closed instead of hardcoding Production.");
+
+const authGuard = fs.readFileSync(path.resolve(here, "../../assets/krim-driver-staging-auth-guard.js"), "utf8");
+assert.match(authGuard, /hostname\.endsWith\("\.krim-staging\.pages\.dev"\)/);
+assert.match(authGuard, /window\.KRIM_AUTH_DISABLED !== true/);
+assert.match(authGuard, /stopImmediatePropagation/);
+assert.doesNotMatch(authGuard, /fetch\s*\(|\.rpc\s*\(|signInWithPassword|signUp\s*\(/);
+for (const authPage of ["../../auth/driver-signin.html", "../../auth/driver-signup.html"]) {
+  const html = fs.readFileSync(path.resolve(here, authPage), "utf8");
+  assert.match(html, /krim-driver-staging-auth-guard\.js/);
+}
+console.log("PASS: driver sign-in and registration forms are blocked only on staging preview hosts.");
+
