@@ -169,7 +169,7 @@ for (const file of [
   "../../app/partner/vehicle-registry.html"
 ]) {
   const source = fs.readFileSync(path.resolve(here, file), "utf8");
-  assert.match(source, /endsWith\("\.krim-staging\.pages\.dev"\)/, `${file} must recognize Cloudflare branch preview subdomains`);
+  assert.ok(source.includes('location.hostname.endsWith(".krim-staging.pages.dev")'), `${file} must recognize Cloudflare branch preview subdomains`);
   assert.doesNotMatch(source, /hostname\s*===\s*["']krim-staging\.pages\.dev["']\s*;/, `${file} must not use apex-only staging detection`);
 }
 console.log("PASS: driver invitation, driver-vehicle binding and vehicle registry previews recognize Cloudflare branch subdomains.");
