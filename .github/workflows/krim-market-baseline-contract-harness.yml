@@ -56,4 +56,16 @@ jobs:
         run: |
           psql -h localhost -U krim_test -d krim_market_baseline_test -v ON_ERROR_STOP=1 -f tests/market-baseline/staging-market-baseline-proposal-prestate-fixture.sql
           psql -h localhost -U krim_test -d krim_market_baseline_test -v ON_ERROR_STOP=1 -f docs/proposals/krim-staging-market-baseline-reconstruction-2026-12-01.sql
-          psql -h localhost -U krim_test -d krim_market_baseline_test -v ON_ERROR_STOP=1 -c "DO \\$\\$ BEGIN IF (SELECT count(*) FROM public.krim_countries) <> 246 OR (SELECT count(*) FROM public.krim_markets) <> 0 OR (SELECT count(*) FROM public.krim_country_operating_packs) <> 246 OR (SELECT count(*) FROM public.krim_country_pack_controls) <> 4428 OR (SELECT count(*) FROM public.krim_market_readiness_assessments) <> 0 OR (SELECT count(*) FROM public.krim_market_activation_controls) <> 0 THEN RAISE EXCEPTION 'Proposal did not roll back to the exact pre-state'; END IF; END \\$\\$;"
+          psql -h localhost -U krim_test -d krim_market_baseline_test -v ON_ERROR_STOP=1 <<'SQL'
+          DO $
+          BEGIN
+            IF (SELECT count(*) FROM public.krim_countries) <> 246
+               OR (SELECT count(*) FROM public.krim_markets) <> 0
+               OR (SELECT count(*) FROM public.krim_country_operating_packs) <> 246
+               OR (SELECT count(*) FROM public.krim_country_pack_controls) <> 4428
+               OR (SELECT count(*) FROM public.krim_market_readiness_assessments) <> 0
+               OR (SELECT count(*) FROM public.krim_market_activation_controls) <> 0 THEN
+              RAISE EXCEPTION 'Proposal did not roll back to the exact pre-state';
+            END IF;
+          END $;
+          SQL
