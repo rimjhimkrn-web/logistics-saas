@@ -7,7 +7,7 @@
     hostname === "krim-staging.pages.dev" ||
     hostname.endsWith(".krim-staging.pages.dev");
 
-  if (!stagingHost || window.KRIM_AUTH_DISABLED !== true) return;
+  if (!stagingHost) return;
 
   window.KRIM_DRIVER_STAGING_AUTH_GUARD = true;
   window.KRIM_DRIVER_VISUAL_PREVIEW = true;
@@ -75,7 +75,7 @@
 
     const controls = isDriverAuthPage
       ? "input,select,textarea,button"
-      : "main input,main select,main textarea,main button";
+      : "main input:not([type=search]),main select,main textarea,main button:not(#refresh):not(#clearFilters):not(#previous):not(#next)";
     document.querySelectorAll(controls).forEach((control) => {
       control.disabled = true;
       control.setAttribute("aria-disabled", "true");
