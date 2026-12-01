@@ -1,7 +1,9 @@
 \set ON_ERROR_STOP on
 BEGIN;
--- Disposable PostgreSQL contract fixture. This is an exact-body copy of the
--- staging gate at md5 ca2eaa5e0d0e8555542442e5adab8f87 (2026-12-01).
+-- Disposable PostgreSQL contract fixture. This is a behavior-oriented,
+-- manually adapted copy of the staging gate, NOT a byte-for-byte source copy.
+-- Live staging pg_get_functiondef MD5: ca2eaa5e0d0e8555542442e5adab8f87.
+-- Live staging prosrc MD5: 48cb3cd9a80d398eb8acfb2dc0dec70d.
 -- It deliberately has no production/staging credentials or connections.
 SET search_path = public;
 
@@ -40,7 +42,7 @@ SELECT m.id,r.id,'pending'
 FROM krim_markets m JOIN krim_countries c ON c.id=m.country_id
 JOIN krim_market_readiness_requirements r ON r.jurisdiction_code='*' OR r.jurisdiction_code=c.code;
 
--- Exact staging function body copied from pg_get_functiondef.
+-- Behavior-oriented staging gate adaptation for isolated contract testing.
 CREATE OR REPLACE FUNCTION public.krim_test_market_activation_gate(p_market_id bigint)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO ''
 AS $function$
