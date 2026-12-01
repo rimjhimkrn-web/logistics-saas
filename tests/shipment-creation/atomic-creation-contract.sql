@@ -243,12 +243,16 @@ BEGIN
  EXCEPTION WHEN raise_exception THEN
   IF SQLERRM='VALID-002 unsupported mode unexpectedly accepted' THEN RAISE; END IF;
  END;
+ PERFORM set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000003',true);
  BEGIN
   PERFORM krim_test.create_shipment_idempotent('10000000-0000-4000-8000-000000000001',
   '50000000-0000-4000-8000-000000000011','40000000-0000-4000-8000-000000000001',
-  '40000000-0000-4000-8000-000000000002','ROAD','international',100,'revoked membership')
-  -- Actor will be changed to a revoked user in a separate JWT context below.
+  '40000000-0000-4000-8000-000000000002','ROAD','international',100,'revoked membership');
+  RAISE EXCEPTION 'AUTH-MEMBER-001 revoked membership unexpectedly accepted';
+ EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM='AUTH-MEMBER-001 revoked membership unexpectedly accepted' THEN RAISE; END IF;
  END;
+ PERFORM set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',true);
 END $$;
 RESET ROLE;
 
