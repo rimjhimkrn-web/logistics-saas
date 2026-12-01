@@ -25,6 +25,9 @@ DECLARE
   v_assessments bigint;
   v_activation bigint;
   v_sources bigint;
+  v_readiness_events bigint;
+  v_activation_events bigint;
+  v_control_events bigint;
 BEGIN
   SELECT count(*) INTO v_countries FROM public.krim_countries;
   SELECT count(*) INTO v_markets FROM public.krim_markets;
@@ -34,6 +37,9 @@ BEGIN
   SELECT count(*) INTO v_assessments FROM public.krim_market_readiness_assessments;
   SELECT count(*) INTO v_activation FROM public.krim_market_activation_controls;
   SELECT count(*) INTO v_sources FROM public.krim_market_regulatory_sources;
+  SELECT count(*) INTO v_readiness_events FROM public.krim_market_readiness_events;
+  SELECT count(*) INTO v_activation_events FROM public.krim_market_activation_events;
+  SELECT count(*) INTO v_control_events FROM public.krim_country_pack_control_events;
 
   IF (v_countries,v_markets,v_packs,v_controls,v_requirements,v_assessments,v_activation,v_sources)
      IS DISTINCT FROM (246::bigint,0::bigint,246::bigint,4428::bigint,22::bigint,0::bigint,0::bigint,0::bigint) THEN
@@ -46,6 +52,20 @@ BEGIN
   END IF;
   IF EXISTS (SELECT 1 FROM public.krim_markets) THEN
     RAISE EXCEPTION 'STOP: market catalogue is no longer empty';
+  END IF;
+  IF v_readiness_events <> 0 OR v_activation_events <> 0 OR v_control_events <> 0 THEN
+    RAISE EXCEPTION 'STOP: governance event history is no longer empty';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.krim_countries c
+    LEFT JOIN public.krim_country_operating_packs p ON p.jurisdiction_code=upper(c.code)
+    WHERE p.id IS NULL
+  ) OR EXISTS (
+    SELECT 1 FROM public.krim_country_operating_packs p
+    LEFT JOIN public.krim_countries c ON upper(c.code)=p.jurisdiction_code
+    WHERE c.id IS NULL
+  ) THEN
+    RAISE EXCEPTION 'STOP: country catalogue and operating-pack jurisdictions are not one-to-one';
   END IF;
   IF (SELECT count(*) FROM public.krim_market_readiness_requirements WHERE jurisdiction_code='*' AND mandatory) <> 12
      OR (SELECT count(*) FROM public.krim_market_readiness_requirements WHERE jurisdiction_code='IN' AND mandatory) <> 10 THEN
