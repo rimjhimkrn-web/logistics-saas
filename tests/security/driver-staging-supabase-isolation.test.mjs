@@ -158,3 +158,9 @@ assert.match(fixturePage02, /krim-driver-synthetic-preview\.js/);
 console.log("PASS: all 18 Driver OS pages load a page-specific, disconnected synthetic fixture.");
 console.log("PASS: fixture code contains no Supabase, RPC, Storage, network fetch or GPS integration.");
 
+const trackingPage = fs.readFileSync(path.resolve(here, "../../app/driver/staging/page-09-live-tracking.html"), "utf8");
+assert.match(trackingPage, /GPS coordinates are not displayed while tracking is paused/);
+assert.doesNotMatch(trackingPage, /latitude,longitude|Recorded coordinates|e\.latitude|e\.longitude/);
+console.log("PASS: driver tracking review does not select or render stored GPS coordinates while tracking is paused.");
+
+
