@@ -110,16 +110,18 @@ ON CONFLICT (pack_id,control_code) DO NOTHING;
 
 -- Six catalogue markets only; ZA remains planned and is intentionally excluded.
 -- Catalogue metadata is not commercial activation. Operational controls below are blocked.
+-- Currency and timezone remain NULL until independently validated against ISO 4217
+-- and IANA TZDB datasets; production values are not blindly copied.
 INSERT INTO public.krim_markets(country_id,code,name,currency_code,timezone,is_active,status)
-SELECT c.id,v.code,v.name,v.currency_code,v.timezone,true,'active'
+SELECT c.id,v.code,v.name,NULL::varchar(3),NULL::text,true,'active'
 FROM (VALUES
-  ('AE','United Arab Emirates','AED','Asia/Dubai'),
-  ('DE','Germany','EUR','Europe/Berlin'),
-  ('GB','United Kingdom','GBP','Europe/London'),
-  ('IN','India','INR','Asia/Kolkata'),
-  ('SG','Singapore','SGD','Asia/Singapore'),
-  ('US','United States','USD','America/New_York')
-) AS v(code,name,currency_code,timezone)
+  ('AE','United Arab Emirates'),
+  ('DE','Germany'),
+  ('GB','United Kingdom'),
+  ('IN','India'),
+  ('SG','Singapore'),
+  ('US','United States')
+) AS v(code,name)
 JOIN public.krim_countries c ON c.code=v.code;
 
 -- Recovered original readiness semantics: 12 global + 10 India-specific requirements
