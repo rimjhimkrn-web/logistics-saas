@@ -37,6 +37,7 @@ const SUPABASE_PUBLISHABLE_KEY = window.KRIM_ENVIRONMENT === "production"
   ? PRODUCTION_SUPABASE_PUBLISHABLE_KEY
   : STAGING_SUPABASE_PUBLISHABLE_KEY;
 window.KRIM_STAGING_PREVIEW = window.KRIM_ENVIRONMENT === "preview";
+// The staging-only driver review guard consumes this flag before driver page scripts run.
 window.KRIM_AUTH_DISABLED = window.KRIM_STAGING_PREVIEW;
 
 const krimBasePath =
