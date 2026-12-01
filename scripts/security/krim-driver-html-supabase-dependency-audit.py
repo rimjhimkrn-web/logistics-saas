@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DRIVER_PATH = re.compile(r"(^|/)(driver|drivers)(/|[-_.])|(^|/)app/driver/", re.I)
 HTML_FILES = [p for p in ROOT.rglob("*.html") if ".git" not in p.parts and DRIVER_PATH.search(p.relative_to(ROOT).as_posix())]
 PROJECT_RE = re.compile(r"https://([a-z0-9-]+)\.supabase\.co", re.I)
-CREATE_RE = re.compile(r"createClient\\s*\\(|supabase\.co|SUPABASE_URL|SUPABASE_PUBLISHABLE_KEY", re.I)
+CREATE_RE = re.compile(r"createClient\s*\(|supabase\.co|SUPABASE_URL|SUPABASE_PUBLISHABLE_KEY", re.I)
 
 class Scripts(HTMLParser):
     def __init__(self):
