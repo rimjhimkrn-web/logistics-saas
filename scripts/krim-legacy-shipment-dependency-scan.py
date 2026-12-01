@@ -21,7 +21,9 @@ TOKENS = [
     "krim_pod_records", "krim_events", "krim_get_shipment_tracking",
     "createShipmentRequest", "KRIM_API.insert", "KRIM_API.update", "KRIM_API.upsert",
     "KRIM_API.remove", "KRIM_PLATFORM.api", "krim_create_global_shipment_idempotent",
-    "krim_create_global_shipment_from_places"
+    "krim_create_global_shipment_from_places", "core/js/site.js", "core/js/portal.js",
+    "window.KRIM.api.createShipmentRequest", "KRIM.api.createShipmentRequest",
+    "renderCreateRequest"
 ]
 PATTERNS = [(t, re.compile(re.escape(t), re.I)) for t in TOKENS]
 hits = []
