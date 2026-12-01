@@ -175,3 +175,52 @@ Static review of the partner-side driver/fleet pages found three staging-preview
 On a branch preview these pages would miss their local-only preview path. Depending on the page, they could instead attempt authenticated Supabase reads against the Staging project or redirect to sign-in. They were updated to recognize both the apex and `*.krim-staging.pages.dev` subdomains, keeping sample invitation, binding and vehicle form operations local to the browser.
 
 The initial new contract assertion was too strict and failed; it was corrected to check the exact suffix expression. The corrected contract run on the next commit must pass before the hostname fix is considered verified. This fix does not create real invitations, vehicles, bindings, uploads or database changes.
+
+
+## 12. P0 — Production driver trip events skip current dispatch authorization for single-leg shipments
+
+A deeper production-versus-staging function-definition comparison found a more serious release blocker.
+
+### Production definition
+
+Production `public.krim_driver_record_trip_event(uuid,text,text)` definition hash:
+
+`05f98f8165c77a6e2dfa6c5db2d5631e`
+
+The function calls `private.krim_leg_dispatch_authorization_is_current(...)` for pickup and in-transit events **only when an active multi-leg plan exists**. For a single-leg shipment, the function does not call the current exact-leg dispatch authorization predicate. It checks that:
+- the authenticated driver owns the driver assignment and still has active driver membership;
+- the linked partner assignment matches shipment, leg and organization and remains accepted/active;
+- shipment and leg exist and are not terminal;
+- pickup follows driver acceptance and shipment/leg status is compatible;
+- in-transit follows pickup and shipment/leg status is compatible.
+
+It does not recheck current partner compliance, current route capability/service-area, exact physical capacity reservation/binding, current dispatch authorization, or warehouse handover/custody for the single-leg pickup/transit path. Those may have been checked earlier at driver acceptance or dispatch, but they can become stale before the next event. The production RPC is SECURITY DEFINER, authenticated-executable and anon-denied.
+
+### Staging definition
+
+Staging `public.krim_driver_record_trip_event(uuid,text,text)` definition hash:
+
+`46266b5fd91f130e69273908b8106827`
+
+Staging requires ROAD transport and `private.krim_leg_dispatch_authorization_is_current(...)` for **every** pickup and in-transit event, regardless of whether the shipment is single-leg or multi-leg. The predicate is evaluated before event insertion/status transition.
+
+Staging ledger includes the logical migration `phase00_require_dispatch_authorization_for_all_driver_trip_events` (version `20261126183316`), but exact source SQL lineage has not yet been recovered. The live staging function definition is direct evidence of the stricter behavior; the ledger row alone is not proof of the original migration body.
+
+### Risk and disposition
+
+This is a **P0 release blocker** for production driver pickup/transit. It creates environment drift in a security-critical lifecycle check. A previously accepted driver assignment can progress on a single-leg shipment without fresh canonical dispatch authorization and eligibility checks. There is no evidence that this path has been exploited; production had zero driver assignments at the inspected snapshot. The finding is based on static live function definitions, not a runtime exploit test.
+
+**Required remediation:** reconcile and recover the exact staging source; review the predicate's single-leg semantics; then prepare a new, explicitly reviewed production migration if source recovery remains unavailable. Do not copy staging function blindly or apply it from this audit. Before release, test:
+- single-leg pickup and in-transit with current authorization (allow);
+- missing/revoked authorization (deny);
+- partner organization suspended or compliance expired after driver acceptance (deny or route to a controlled safe-stop/incident workflow);
+- capability/service-area expired;
+- capacity binding/reservation absent, mismatched, expired or revoked;
+- warehouse handover missing;
+- cross-partner, cross-shipment and cross-leg IDs;
+- multi-leg custody and subsequent-leg dispatch;
+- repeated idempotent pickup/transit requests after eligibility changes.
+
+Exception reporting should remain available for safety and incident escalation even when dispatch authorization is no longer current; do not block a driver from reporting a hazard or requesting help.
+
+No production or staging function was modified or invoked in this comparison.
