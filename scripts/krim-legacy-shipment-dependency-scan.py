@@ -18,7 +18,10 @@ TOKENS = [
     "krim_driver_record_trip_event", "krim_authorize_leg_dispatch",
     "krim_admin_review_delivery_pod", "krim_driver_submit_delivery_pod",
     "krim_shipment_partner_assignments", "krim_shipment_leg_dispatch_authorizations",
-    "krim_pod_records", "krim_events", "krim_get_shipment_tracking"
+    "krim_pod_records", "krim_events", "krim_get_shipment_tracking",
+    "createShipmentRequest", "KRIM_API.insert", "KRIM_API.update", "KRIM_API.upsert",
+    "KRIM_API.remove", "KRIM_PLATFORM.api", "krim_create_global_shipment_idempotent",
+    "krim_create_global_shipment_from_places"
 ]
 PATTERNS = [(t, re.compile(re.escape(t), re.I)) for t in TOKENS]
 hits = []
