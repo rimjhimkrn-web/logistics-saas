@@ -1,7 +1,7 @@
 -- Synthetic contract model for the proposed atomic KRIM shipment-creation API.
 -- NOT the live KRIM schema, live RPC, or a production authorization test.
 -- Runs in a disposable PostgreSQL 17 service and rolls all test objects back.
-\\set ON_ERROR_STOP on
+\set ON_ERROR_STOP on
 BEGIN;
 
 CREATE ROLE krim_test_customer NOLOGIN;
@@ -199,6 +199,10 @@ BEGIN
   RAISE EXCEPTION 'LEG-001 single-mode shipment must have one initial leg'; END IF;
  IF (SELECT count(*) FROM krim_test.events WHERE shipment_id=a AND event_type='shipment.created')<>1 THEN
   RAISE EXCEPTION 'EVENT-001 created event must be emitted once'; END IF;
+ -- A repeated request must not emit a duplicate event or initial leg.
+ IF (SELECT count(*) FROM krim_test.shipment_legs WHERE shipment_id=a)<>1 OR
+    (SELECT count(*) FROM krim_test.events WHERE shipment_id=a AND event_type='shipment.created')<>1 THEN
+  RAISE EXCEPTION 'IDEMP-004 retry duplicated child records'; END IF;
  BEGIN
   PERFORM krim_test.create_shipment_idempotent('10000000-0000-4000-8000-000000000001',
   '50000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001',
@@ -234,8 +238,16 @@ BEGIN
  BEGIN
   PERFORM krim_test.create_shipment_idempotent('10000000-0000-4000-8000-000000000001',
   '50000000-0000-4000-8000-000000000005','40000000-0000-4000-8000-000000000001',
-  '40000000-0000-4000-8000-000000000002','ROAD','international',100000,'unsupported');
-  -- Unsupported mode case is checked below separately.
+  '40000000-0000-4000-8000-000000000002','SEA','international',100,'unsupported mode');
+  RAISE EXCEPTION 'VALID-002 unsupported mode unexpectedly accepted';
+ EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM='VALID-002 unsupported mode unexpectedly accepted' THEN RAISE; END IF;
+ END;
+ BEGIN
+  PERFORM krim_test.create_shipment_idempotent('10000000-0000-4000-8000-000000000001',
+  '50000000-0000-4000-8000-000000000011','40000000-0000-4000-8000-000000000001',
+  '40000000-0000-4000-8000-000000000002','ROAD','international',100,'revoked membership')
+  -- Actor will be changed to a revoked user in a separate JWT context below.
  END;
 END $$;
 RESET ROLE;
