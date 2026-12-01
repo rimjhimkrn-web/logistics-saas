@@ -179,6 +179,7 @@ INSERT INTO krim_test.corridor_dossiers VALUES
 GRANT USAGE ON SCHEMA auth,krim_test TO krim_test_customer,krim_test_partner;
 GRANT EXECUTE ON FUNCTION auth.uid(),krim_test.create_shipment_idempotent(uuid,uuid,uuid,uuid,text,text,numeric,text)
 TO krim_test_customer,krim_test_partner;
+GRANT SELECT ON krim_test.shipments,krim_test.shipment_legs,krim_test.events TO krim_test_customer;
 
 -- Customer positive control: complete attributes are present at BEFORE INSERT time.
 SET ROLE krim_test_customer;
