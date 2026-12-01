@@ -48,7 +48,7 @@ Observed behavior:
 
 ## 4. Workflow review and deployment separation
 
-Fourteen workflow files were present in the main tree (13 YAML workflows plus two text trigger files; 12 YAML files counted as workflows). The principal paths reviewed:
+Fourteen files were present in the workflow directory: 12 YAML workflow files and two text trigger files. The principal paths reviewed:
 
 | Workflow | Trigger / effect | Governance observation |
 |---|---|---|
