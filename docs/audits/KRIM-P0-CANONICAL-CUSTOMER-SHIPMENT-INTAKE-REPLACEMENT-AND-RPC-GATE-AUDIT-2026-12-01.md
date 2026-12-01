@@ -130,3 +130,16 @@ Consumer mapping:
 - The canonical customer OS and shipper booking pages already call the idempotent RPC, but both currently set `BOOKING_CREATION_RELEASED = false` and display a clear live booking pause. The customer mobile workspace uses the idempotent RPC in source; runtime production release/feature gate was not exercised here.
 
 This is the correct safety posture: do not re-enable booking just because the canonical RPC exists. The RPC/corridor trigger contract must be reconciled, hardened and tested in staging first.
+
+
+## 8. Static customer-intake regression guard added
+
+Added `scripts/krim-customer-intake-contract-check.mjs` and `.github/workflows/krim-customer-intake-contract-check.yml`. The check verifies:
+- web Customer OS, web Shipper and mobile customer clients use the canonical idempotent shipment RPC rather than direct legacy table inserts;
+- web booking pages keep their booking UUID argument and remain paused (`BOOKING_CREATION_RELEASED = false`);
+- Customer OS resolves active customer/shipper membership;
+- mobile booking persists its idempotency key;
+- the old generic legacy adapters remain explicitly detected for retirement; and
+- the field workspace is not mistaken for a customer booking form.
+
+This is a static source-contract check, not a live database authorization test. The new workflow run is not yet confirmed.
