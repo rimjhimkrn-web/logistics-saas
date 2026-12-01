@@ -1,0 +1,44 @@
+name: KRIM Customer Intake Contract Checks
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/krim-customer-intake-contract-check.mjs'
+      - '.github/workflows/krim-customer-intake-contract-check.yml'
+      - 'public/customer-os/customer-services/booking-request.html'
+      - 'public/shipper/booking-request.html'
+      - 'mobile/krim-customer/src/CustomerWorkspace.tsx'
+      - 'core/js/platform.js'
+      - 'core/js/portal.js'
+      - 'core/js/site.js'
+      - 'platform/krim-platform.js'
+      - 'app/field/index.html'
+  push:
+    branches:
+      - 'audit/dispatch-identity-migration-reconstruction-2026-12-01'
+    paths:
+      - 'scripts/krim-customer-intake-contract-check.mjs'
+      - '.github/workflows/krim-customer-intake-contract-check.yml'
+      - 'public/customer-os/customer-services/booking-request.html'
+      - 'public/shipper/booking-request.html'
+      - 'mobile/krim-customer/src/CustomerWorkspace.tsx'
+      - 'core/js/platform.js'
+      - 'core/js/portal.js'
+      - 'core/js/site.js'
+      - 'platform/krim-platform.js'
+      - 'app/field/index.html'
+permissions:
+  contents: read
+jobs:
+  customer-intake-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Validate customer intake safety contracts
+        run: node scripts/krim-customer-intake-contract-check.mjs
