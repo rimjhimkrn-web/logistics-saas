@@ -3,40 +3,58 @@
 Date: 2026-12-01
 Branch: `fix/driver-staging-supabase-isolation-2026-12-01`
 
-## Scope
+## Initial findings
 
-Read-only source review of all 18 Driver OS staging pages under `app/driver/staging/`, the driver sign-in/sign-up pages, and the staging environment configuration. No authentication attempt, Supabase request, database read/write, or operational action was performed.
+Read-only source review of all 18 Driver OS staging pages found:
+- 17 pages called `auth.getSession()` and required a real session before loading private data.
+- 1 page (`page-02-assignment-inbox.html`) was static and did not call Supabase.
+- None of the 18 pages originally consumed the `KRIM_AUTH_DISABLED` flag as a preview-mode branch.
+- 7 pages contained literal RPC call sites (pages 04, 05, 06, 07, 10, 12 and 16); their protected action paths were behind session checks.
+- Unauthenticated pages generally stayed on the page and displayed empty/private-data states rather than redirecting to sign-in. Page 01 previously instructed the user to use Driver Sign In.
 
-## Findings
+## Implemented staging-only review guard
 
-| Finding | Count |
-|---|---:|
-| Driver OS staging pages reviewed | 18 |
-| Pages calling `auth.getSession()` | 17 |
-| Pages with `KRIM_AUTH_DISABLED` / `KRIM_STAGING_PREVIEW` preview branch logic | 0 |
-| Pages performing Supabase table reads after a valid session | 17 |
-| Pages with literal Supabase RPC calls | 7 |
-| Pages with no Supabase auth/session call (static page) | 1 |
+Added `assets/krim-driver-staging-auth-guard.js` and loaded it synchronously before inline page scripts on all 18 Driver OS pages and the driver sign-in/sign-up pages.
 
-The single static page is `page-02-assignment-inbox.html`. It does not call Supabase or require a session. The other 17 pages call `auth.getSession()`; when no session exists, they generally display a public-preview / not-signed-in message and do not load private records. Page 01 explicitly tells the visitor to use Driver Sign In. The reviewed pages do not immediately redirect unauthenticated visitors to sign-in.
+On `*.krim-staging.pages.dev` only, the guard:
+1. Returns an unauthenticated result from `auth.getSession()` / `auth.getUser()`, so an existing browser session is not loaded by these pages.
+2. Blocks sign-in, sign-up, OTP/OAuth, session-exchange and refresh methods.
+3. Shows a visible KRIM public staging review banner.
+4. Disables operational controls within the page content; keeps navigation and read-only refresh/filter/pagination controls usable.
+5. Intercepts form submission before the page's own submit handlers.
+6. Does not create a fake user/session and does not call `fetch`, RPC, or any Supabase data endpoint.
 
-The shared root `config.js` sets `window.KRIM_AUTH_DISABLED = true` on preview hosts, but none of the 18 Driver OS pages consumes this flag. Therefore the flag does **not** disable authentication or create a data-rich owner review mode.
+The static assignment inbox also loads the banner/guard but remains independent of Supabase. Driver sign-in and registration pages are visibly disabled on the staging preview. The guard returns immediately on non-staging hostnames, leaving Production authentication untouched.
 
-The 7 pages with literal RPC call sites are pages 04, 05, 06, 07, 10, 12 and 16. Their calls occur in authenticated workflows; public no-session paths return before the protected data/action code. This was static control-flow inspection only, not runtime verification.
+## Automated verification
 
-## Decision
+Workflow run: `46628137646`
+Commit: `cf3078e4dcf339dcba28728179dc7db3bf6cc0d2`
 
-**Backend environment selection:** static contract and dependency checks pass; actual browser runtime project identity remains pending.
+- Driver staging environment isolation contract: PASS.
+- Recursive driver Supabase dependency audit: PASS.
+- Static link audit: PASS.
 
-**No-auth visual review readiness:** **NOT READY** for a complete owner review. The pages are reachable without sign-in, but 17 of 18 are session-gated and show empty/private-data states rather than representative synthetic preview data. The `KRIM_AUTH_DISABLED` flag is currently informational/config-only and must not be mistaken for a security bypass.
+The contract test verifies:
+- Staging hostname overrides hostile Production metadata.
+- Staging preview auth returns no session and blocks sign-in/sign-up methods.
+- Production host leaves auth behavior untouched.
+- All 17 Supabase-backed driver pages load the guard synchronously after config and before page logic.
+- Static assignment inbox has no Supabase client/session/RPC dependency and still loads the guard.
 
-## Safe remediation design
+Cloudflare Pages deployment for commit `cf3078e`: SUCCESS.
+Branch preview: `https://fix-driver-staging-supabase.krim-staging.pages.dev`.
 
-1. Keep real authentication and all production/real-data operations unchanged.
-2. Add a separate explicit staging-only visual preview mode, selected by hostname and a dedicated preview route/query flag.
-3. Use clearly labelled synthetic fixtures only; never query Supabase for demo data and never write data.
-4. Disable/hide all mutating controls, GPS, upload, acceptance, milestone, POD, incident, support, profile and security actions in visual preview mode.
-5. Ensure preview mode is impossible on the Production hostname and cannot be enabled by a user-controlled query parameter on Production.
-6. Keep real authenticated staging testing as a separate later gate, after backend identity is confirmed and synthetic isolation tests pass.
+## Important security boundary
 
-No application files, database objects, policies, grants, Auth settings, Storage objects or Edge Functions were changed by this audit.
+This is a frontend-only public visual-review guard, not an authorization boundary. Supabase RLS, grants, RPC authorization and private storage policies remain the actual security controls. No authenticated driver test or database operation was performed. Do not treat this preview as evidence that live driver workflows work.
+
+The pages expose their layouts and unauthenticated empty states, not synthetic private shipment/driver records. The next enhancement, if required, is a dedicated synthetic fixture layer that remains disconnected from Supabase and keeps every operational action disabled.
+
+## Remaining gate
+
+The no-auth visual review guard is deployed and automated checks pass. Actual browser confirmation of the selected Supabase project reference is still pending because the assistant's external browser/container environment cannot retrieve the Cloudflare preview. The diagnostic page remains available at:
+
+`https://fix-driver-staging-supabase.krim-staging.pages.dev/driver-environment-diagnostic.html`
+
+It must show environment `preview` and project reference `qrpcivhdxobiaofppbkl` before authenticated staging testing is considered.
