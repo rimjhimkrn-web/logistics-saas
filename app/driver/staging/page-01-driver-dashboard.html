@@ -7,6 +7,7 @@
 <title>Driver Dashboard | KRIM Logistics</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../../../config.js"></script>
+<script src="../../../assets/krim-driver-staging-auth-guard.js"></script>
 <style>
 :root{--navy:#071a2e;--navy2:#0d2b48;--blue:#087fc1;--cyan:#70dff0;--ink:#142b43;--muted:#64778c;--line:#dce6ef;--paper:#f3f7fb;--white:#fff;--green:#087e5b;--amber:#946200;--red:#b42318;--shadow:0 12px 35px rgba(8,35,62,.07)}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}a{color:inherit;text-decoration:none}button{font:inherit;cursor:pointer}
@@ -97,7 +98,7 @@ async function load(){
  try{
   if(!db){status('Secure connection is not configured. Please contact KRIM support; no operational data was loaded.','error');$('identity').textContent='CONNECTION NOT CONFIGURED';render([]);return;}
   const s=await db.auth.getSession();if(s.error)throw s.error;currentSession=s.data.session;
-  if(!currentSession){$('identity').textContent='NOT SIGNED IN';$('signout').hidden=true;status('You are not signed in. This preview stays on this page—use Driver Sign In to access your protected driver workspace.');$('greeting').textContent='Welcome to KRIM Driver OS.';render([]);$('updated').textContent='No authenticated session';return;}
+  if(!currentSession){$('identity').textContent='PUBLIC VISUAL PREVIEW';$('signout').hidden=true;status('Public visual preview is active. Private assignment data is hidden; sign-in and operational actions are disabled.');$('greeting').textContent='Welcome to KRIM Driver OS.';render([]);$('updated').textContent='No authenticated session';return;}
   $('identity').textContent=currentSession.user.email||'Authenticated driver';$('signout').hidden=false;
   const m=await db.from('krim_organization_members').select('organization_id,role,status').eq('user_id',currentSession.user.id).eq('status','active');
   if(m.error)throw new Error('Driver membership could not be verified: '+m.error.message);
