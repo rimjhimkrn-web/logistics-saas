@@ -145,3 +145,33 @@ These controls are strong static positives. There are no production vehicle/docu
 ## Final status
 
 **Driver onboarding/verification/dispatch: NO-GO for operational launch.** The invitation and verification authorization foundations are promising, but the self-signup/profile path is incomplete, and verification/dispatch-readiness predicates need alignment. Keep real driver workflows disabled until the above gates pass.
+
+
+## 10. Vehicle evidence verification and expiry lifecycle — additional read-only review
+
+### Positive controls
+
+- `krim_vehicle_register` requires an authenticated active owner/manager membership in the active organization. Table constraints enforce valid country code, registration/category/type lengths, positive payload capacity when supplied, allowed ownership/status values and manufacture-year bounds.
+- `krim_vehicle_document_register` checks the vehicle belongs to an active organization, uploader is an active owner/manager, storage path binds organization + uploader + vehicle, MIME type is PDF/JPEG/PNG, size is 1–10 MiB, private storage object exists and is owned by uploader, and registered MIME/size match object metadata.
+- Vehicle tables deny direct anon/authenticated table writes. Guarded functions mediate registration, document review and binding.
+- `krim_vehicle_review_document` requires AAL2 platform-admin permission, reviewer different from submitter, a valid decision/reason, non-final document state, unexpired evidence, exact private storage path, original uploader ownership, and object metadata consistency. It writes an audit event.
+- `krim_vehicle_finalize_verification` requires AAL2 platform admin, reviewer different from vehicle registrant, at least one required document rule for the vehicle's country/category, every mandatory document approved and not expired, and no evidence submitted by the reviewer. It marks the vehicle verified/active and writes an audit event.
+- `krim_vehicle_driver_bind` rechecks active verified/compliant registered carrier, current verified transport capability, verified active vehicle, payload and unit, mandatory approved/unexpired vehicle documents, verified driver profile, active driver membership, accepted front/back licence and identity evidence, and conflicting active bindings.
+- The active `krim-vehicle-evidence-expiry` cron job runs every five minutes and calls private `krim_internal_refresh_vehicle_expiry()`. That system-only function marks expired approved documents as expired and suspends verified vehicles when a required document is no longer valid. The last 10 inspected cron executions all succeeded, including the 11:05 UTC run on 1 Dec 2026.
+
+### Limitations
+
+- No real vehicle or vehicle-document records existed in the production snapshot; therefore upload, independent review, finalization, expiry suspension and driver binding have not been exercised end-to-end.
+- The expiry job's last 10 successful runs establish recent scheduler health only; they do not prove every future execution or alerting/incident response.
+- Vehicle registration may create a pending vehicle before the organization is commercially eligible. This is acceptable only if every later verification/binding/dispatch consumer continues to enforce partner eligibility; current driver binding and dispatch-readiness paths do so.
+
+## 11. Branch-preview detection correction
+
+Static review of the partner-side driver/fleet pages found three staging-preview checks that recognized only the apex hostname `krim-staging.pages.dev`, not Cloudflare branch preview subdomains such as `fix-driver-staging-supabase.krim-staging.pages.dev`:
+- `public/partner/driver-invitations.html`
+- `app/partner/driver-vehicle-assignment.html`
+- `app/partner/vehicle-registry.html`
+
+On a branch preview these pages would miss their local-only preview path. Depending on the page, they could instead attempt authenticated Supabase reads against the Staging project or redirect to sign-in. They were updated to recognize both the apex and `*.krim-staging.pages.dev` subdomains, keeping sample invitation, binding and vehicle form operations local to the browser.
+
+The initial new contract assertion was too strict and failed; it was corrected to check the exact suffix expression. The corrected contract run on the next commit must pass before the hostname fix is considered verified. This fix does not create real invitations, vehicles, bindings, uploads or database changes.
