@@ -65,13 +65,13 @@ jobs:
 
           # Use PostgreSQL 17 client to match the staging server major version.
           docker run --rm --network host \
-            -e STAGING_DB_URL \
+            -e STAGING_DB_URL -e PGSSLMODE=require \
             -v "$workdir:/backup" \
             postgres:17 \
             sh -ceu 'pg_dump --format=custom --no-owner --no-acl --compress=6 --dbname="$STAGING_DB_URL" --file=/backup/krim-staging.dump'
 
           test -s "$workdir/krim-staging.dump"
-          object_count="$(pg_restore --list "$workdir/krim-staging.dump" | awk 'END {print NR}')"
+          object_count="$(docker run --rm -v "$workdir:/backup" postgres:17 sh -ceu 'pg_restore --list /backup/krim-staging.dump | awk "END {print NR}"')"
           if [[ "$object_count" -lt 100 ]]; then
             echo "::error::Backup archive inventory unexpectedly small; refusing artifact."
             exit 1
