@@ -69,3 +69,28 @@ jobs:
             END IF;
           END $check$;
           SQL
+          SQL
+      - name: Verify proposal refuses a drifted staging pre-state
+        env:
+          PGPASSWORD: krim_test_only
+        run: |
+          psql -h localhost -U krim_test -d krim_market_baseline_test -v ON_ERROR_STOP=1 -c "INSERT INTO public.krim_markets(country_id,code,name) SELECT id,'ZZ','Synthetic drift market' FROM public.krim_countries WHERE code='AE'"
+          if psql -h localhost -U krim_test -d krim_market_baseline_test -v ON_ERROR_STOP=1 -f docs/proposals/krim-staging-market-baseline-reconstruction-2026-12-01.sql > /tmp/krim-proposal-drift.log 2>&1; then
+            echo "::error::Proposal unexpectedly accepted a drifted pre-state."
+            exit 1
+          fi
+          if ! grep -Fq "STOP: staging baseline changed" /tmp/krim-proposal-drift.log; then
+            echo "::error::Proposal failed for an unexpected reason; inspect sanitized test output."
+            exit 1
+          fi
+          psql -h localhost -U krim_test -d krim_market_baseline_test -v ON_ERROR_STOP=1 <<'SQL'
+          DO $check$
+          BEGIN
+            IF (SELECT count(*) FROM public.krim_markets) <> 1
+               OR (SELECT count(*) FROM public.krim_countries) <> 246
+               OR (SELECT count(*) FROM public.krim_country_operating_packs) <> 246
+               OR (SELECT count(*) FROM public.krim_country_pack_controls) <> 4428 THEN
+              RAISE EXCEPTION 'Drifted proposal attempt modified the fixture';
+            END IF;
+          END $check$;
+          SQL
