@@ -137,3 +137,13 @@ All are SECURITY DEFINER. The direct `krim_create_global_shipment` function chec
 The 7-argument place wrapper is also directly executable by authenticated users and creates without a booking UUID. It checks route type/country-code consistency but relies on the downstream creator and then updates requested route type after the shipment insert.
 
 These direct public entry points must be included in the revocation/caller-closure plan. Do not revoke in production until frontend, Edge Function, workflow and RPC dependency tracing is complete and replacement calls pass staging tests. The preferred end state is one public idempotent wrapper; all lower-level creation functions are private/internal and inaccessible to client roles.
+
+
+## 8. Literal client RPC callsite cross-check
+
+The latest repository dependency-scan artifact was inspected. It records exactly three literal callsites for the canonical idempotent creator:
+- `mobile/krim-customer/src/CustomerWorkspace.tsx`;
+- `public/customer-os/customer-services/booking-request.html`;
+- `public/shipper/booking-request.html`.
+
+No literal callsite for either directly executable non-idempotent creator (`krim_create_global_shipment` or the 7-argument `krim_create_global_shipment_from_places`) appears in that inventory. This reduces evidence of current in-repository direct use but does not prove there are no dynamic RPC names, external clients, stale deployed bundles, or unindexed consumers. The source scanner identified 18 dynamic/nonliteral callsites overall, so revocation still requires review of those and a staged allowlist test.
