@@ -114,3 +114,19 @@ The legacy adapters remain in:
 Do not delete these adapters until the updated scanner identifies every page importing the scripts and those pages are redirected to or migrated onto the canonical booking workflow. The new scanner now includes script-consumer tokens (`core/js/site.js`, `core/js/portal.js`, and `renderCreateRequest`); its next workflow run is pending confirmation.
 
 This narrows the migration: retain the already-canonical customer OS, shipper and mobile booking clients; migrate or retire only legacy form surfaces and generic write bridges after their consumers are known.
+
+
+## 7. Expanded source scan and live booking release state
+
+The expanded scan completed successfully:
+- 1,549 files scanned;
+- 334 matched lines across 106 paths;
+- sanitized artifact generated.
+
+Consumer mapping:
+- `core/js/portal.js` is directly loaded by `app/field/index.html`, whose body role is `field`. Its customer-only `create` route is gated by `role === "customer"`, so this field page does not expose that form.
+- `core/js/site.js` appears in the service-worker precache list, but the scan found no HTML script include for it. Its legacy quote form is not confirmed as a live page consumer in the current source inventory.
+- Both legacy adapter definitions remain in source. Their actual external/dynamic usage is not proven.
+- The canonical customer OS and shipper booking pages already call the idempotent RPC, but both currently set `BOOKING_CREATION_RELEASED = false` and display a clear live booking pause. The customer mobile workspace uses the idempotent RPC in source; runtime production release/feature gate was not exercised here.
+
+This is the correct safety posture: do not re-enable booking just because the canonical RPC exists. The RPC/corridor trigger contract must be reconciled, hardened and tested in staging first.
