@@ -1,0 +1,29 @@
+name: KRIM recovered production tracking source contract
+on:
+  pull_request:
+    paths:
+      - "recovery/production-edge-functions/**"
+      - "tests/edge-functions/production-tracking-source-contract.mjs"
+      - ".github/workflows/krim-recovered-tracking-source-contract.yml"
+  push:
+    branches:
+      - recovery/production-tracking-edge-source-2026-12-01
+    paths:
+      - "recovery/production-edge-functions/**"
+      - "tests/edge-functions/production-tracking-source-contract.mjs"
+      - ".github/workflows/krim-recovered-tracking-source-contract.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Verify recovered production tracking safeguards
+        run: node tests/edge-functions/production-tracking-source-contract.mjs
