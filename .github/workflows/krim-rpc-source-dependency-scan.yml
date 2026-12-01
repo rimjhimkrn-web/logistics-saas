@@ -119,6 +119,11 @@ jobs:
           print(f"Scanned {scanned} source files; recorded {len(findings)} textual findings.")
           PY
 
+      - name: Inventory literal RPC and Edge Function names
+        shell: bash
+        run: |
+          python3 scripts/krim-rpc-callsite-inventory.py
+
       - name: Publish scan summary
         if: always()
         shell: bash
@@ -137,5 +142,7 @@ jobs:
           path: |
             krim-rpc-source-scan.md
             krim-rpc-source-scan.json
+            krim-rpc-callsite-inventory.md
+            krim-rpc-callsite-inventory.json
           if-no-files-found: warn
           retention-days: 14
