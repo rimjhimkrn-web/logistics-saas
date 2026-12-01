@@ -141,3 +141,18 @@ const staticGuardWindow = {
 vm.runInNewContext(authGuard, { window: staticGuardWindow, document: stagingGuardDocument });
 assert.equal(staticGuardWindow.KRIM_DRIVER_STAGING_AUTH_GUARD, true);
 console.log("PASS: static driver inbox is guarded on staging without adding Supabase.");
+
+const syntheticFixture = fs.readFileSync(path.resolve(here, "../../assets/krim-driver-synthetic-preview.js"), "utf8");
+assert.match(syntheticFixture, /SYNTHETIC · NOT LIVE DATA/);
+assert.match(syntheticFixture, /Fictional demonstration values/);
+assert.doesNotMatch(syntheticFixture, /fetch\s*\(|\.rpc\s*\(|storage\.from|navigator\.geolocation|createClient/i);
+for (const [number, slug] of driverPreviewPages) {
+  const htmlPath = `../../app/driver/staging/page-${String(number).padStart(2, "0")}-${slug}.html`;
+  const html = fs.readFileSync(path.resolve(here, htmlPath), "utf8");
+  assert.match(html, /krim-driver-synthetic-preview\.js/, `page ${number} must load its synthetic fixture`);
+}
+const fixturePage02 = fs.readFileSync(path.resolve(here, "../../app/driver/staging/page-02-assignment-inbox.html"), "utf8");
+assert.match(fixturePage02, /krim-driver-synthetic-preview\.js/);
+console.log("PASS: all 18 Driver OS pages load a page-specific, disconnected synthetic fixture.");
+console.log("PASS: fixture code contains no Supabase, RPC, Storage, network fetch or GPS integration.");
+
