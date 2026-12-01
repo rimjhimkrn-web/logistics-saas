@@ -118,3 +118,22 @@ The public client should call one narrow idempotent wrapper. Lower-level creator
 **Staging as a fix source:** NO-GO; same RPC/trigger mismatch.  
 **Production or staging mutation:** none.  
 **Next gate:** recover/reconcile exact migration source, implement the atomic function in a disposable PostgreSQL replay, validate the complete acceptance matrix, then stage-only deploy and verify before any production release.
+
+
+## 7. Public execution surface and idempotency bypass review
+
+The production privilege check for all shipment-creation overloads shows:
+
+| Function | Authenticated EXECUTE | Anonymous EXECUTE | Finding |
+|---|---:|---:|---|
+| `krim_create_global_shipment(...)` | Yes | No | Direct non-idempotent creation entry point |
+| `krim_create_global_shipment_from_places(..., transport_mode, route_type)` (7 args) | Yes | No | Direct non-idempotent entry point |
+| `krim_create_global_shipment_from_places(..., transport_mode)` (6 args) | No | No | Internal-only |
+| `krim_create_global_shipment_from_places(...)` (5 args) | No | No | Internal-only |
+| `krim_create_global_shipment_idempotent(..., booking_request_id)` | Yes | No | Preferred customer client entry point |
+
+All are SECURITY DEFINER. The direct `krim_create_global_shipment` function checks organization access and `shipment.create`, but has no booking UUID, no idempotency lock, no explicit active-customer-organization type/status gate, and its current insert omits requested transport mode/route type. It only rejects negative weight (zero is accepted) and has weaker input validation than the idempotent wrapper.
+
+The 7-argument place wrapper is also directly executable by authenticated users and creates without a booking UUID. It checks route type/country-code consistency but relies on the downstream creator and then updates requested route type after the shipment insert.
+
+These direct public entry points must be included in the revocation/caller-closure plan. Do not revoke in production until frontend, Edge Function, workflow and RPC dependency tracing is complete and replacement calls pass staging tests. The preferred end state is one public idempotent wrapper; all lower-level creation functions are private/internal and inaccessible to client roles.
