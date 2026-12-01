@@ -74,6 +74,40 @@ assert.doesNotMatch(authGuard, /fetch\s*\(|\.rpc\s*\(|signInWithPassword|signUp\
 for (const authPage of ["../../auth/driver-signin.html", "../../auth/driver-signup.html"]) {
   const html = fs.readFileSync(path.resolve(here, authPage), "utf8");
   assert.match(html, /krim-driver-staging-auth-guard\.js/);
+  assert.doesNotMatch(html, /<script defer src=.*krim-driver-staging-auth-guard/);
 }
 console.log("PASS: driver sign-in and registration forms are blocked only on staging preview hosts.");
 
+
+const mockAuth = {
+  async getSession() { return { data: { session: { user: { id: "should-not-leak" } } }, error: null }; },
+  async getUser() { return { data: { user: { id: "should-not-leak" } }, error: null }; },
+  onAuthStateChange() { throw new Error("original auth listener must not run in preview"); },
+  async signInWithPassword() { throw new Error("original sign-in must not run in preview"); },
+  async signUp() { throw new Error("original sign-up must not run in preview"); }
+};
+const stagingGuardWindow = {
+  location: { hostname: "fix-driver-staging-supabase.krim-staging.pages.dev", pathname: "/auth/driver-signin.html" },
+  KRIM_AUTH_DISABLED: true,
+  KRIM_SUPABASE: { auth: mockAuth }
+};
+const stagingGuardDocument = { readyState: "loading", addEventListener() {} };
+vm.runInNewContext(authGuard, { window: stagingGuardWindow, document: stagingGuardDocument });
+assert.equal(stagingGuardWindow.KRIM_DRIVER_STAGING_AUTH_GUARD, true);
+assert.equal(stagingGuardWindow.KRIM_DRIVER_VISUAL_PREVIEW, true);
+assert.equal((await stagingGuardWindow.KRIM_SUPABASE.auth.getSession()).data.session, null);
+assert.equal((await stagingGuardWindow.KRIM_SUPABASE.auth.getUser()).data.user, null);
+assert.match((await stagingGuardWindow.KRIM_SUPABASE.auth.signInWithPassword()).error.message, /disabled/);
+assert.match((await stagingGuardWindow.KRIM_SUPABASE.auth.signUp()).error.message, /disabled/);
+
+const productionAuth = { async getSession() { return { data: { session: "production-session" }, error: null }; } };
+const productionGuardWindow = {
+  location: { hostname: "rimjhimkrn-web.github.io", pathname: "/auth/driver-signin.html" },
+  KRIM_AUTH_DISABLED: false,
+  KRIM_SUPABASE: { auth: productionAuth }
+};
+vm.runInNewContext(authGuard, { window: productionGuardWindow, document: stagingGuardDocument });
+assert.equal(productionGuardWindow.KRIM_DRIVER_STAGING_AUTH_GUARD, undefined);
+assert.equal((await productionGuardWindow.KRIM_SUPABASE.auth.getSession()).data.session, "production-session");
+console.log("PASS: staging preview returns no session and blocks sign-in/sign-up before page scripts run.");
+console.log("PASS: production auth behavior remains untouched.");
