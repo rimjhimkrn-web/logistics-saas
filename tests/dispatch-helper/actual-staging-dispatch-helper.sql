@@ -155,7 +155,7 @@ AS $function$
  AND EXISTS(SELECT 1 FROM public.krim_driver_verification_documents doc WHERE doc.profile_id=dp.id AND doc.document_type='identity_document' AND doc.review_status='accepted')
  AND NOT EXISTS(SELECT 1 FROM public.krim_vehicle_document_requirements req WHERE req.registration_country_code=v.registration_country_code
  AND lower(req.vehicle_category)=lower(v.vehicle_category) AND req.is_required AND NOT EXISTS(SELECT 1 FROM public.krim_vehicle_documents vd
- WHERE vd.vehicle_id=v.id AND vd.document_type=req.document_type AND vd.review_status='approved' AND (vd.expires_at IS NULL OR vd.expires_at>=current_date)))));
+ WHERE vd.vehicle_id=v.id AND vd.document_type=req.document_type AND vd.review_status='approved' AND (vd.expires_at IS NULL OR vd.expires_at>=current_date))))));
 $function$;
 
 INSERT INTO public.krim_countries VALUES (1,true,'Testland','TL');
