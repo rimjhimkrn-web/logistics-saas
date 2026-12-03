@@ -119,7 +119,7 @@ END $$;
 -- exception reporting while dispatch authorization is stale.
 UPDATE public.krim_vehicle_driver_bindings SET status='active'
 WHERE driver_user_id='00000000-0000-0000-0000-000000000001';
-INSERT INTO public.test_dispatch_authorization VALUES(100,1000,10,500,true);
+UPDATE public.test_dispatch_authorization SET allowed=true WHERE shipment_id=100 AND leg_id=1000 AND partner_assignment_id=10 AND partner_org_id=500;
 INSERT INTO public.krim_shipment_partner_assignments VALUES(10,100,500,1000,'accepted');
 INSERT INTO public.krim_shipment_legs VALUES(1000,100,'assigned',1,NULL,now());
 INSERT INTO public.krim_shipments VALUES(100,'dispatched',now());
