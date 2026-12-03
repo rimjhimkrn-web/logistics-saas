@@ -47,7 +47,7 @@ CREATE TABLE public.krim_vehicle_documents (
 
 CREATE TABLE public.test_dispatch_authorization(shipment_id bigint,leg_id bigint,partner_assignment_id bigint,partner_org_id bigint,allowed boolean NOT NULL);
 CREATE FUNCTION private.krim_leg_dispatch_authorization_is_current(p_shipment_id bigint,p_leg_id bigint,p_partner_assignment_id bigint,p_partner_org_id bigint)
-RETURNS boolean LANGUAGE sql STABLE AS $ SELECT coalesce((SELECT allowed FROM public.test_dispatch_authorization WHERE shipment_id=p_shipment_id AND leg_id=p_leg_id AND partner_assignment_id=p_partner_assignment_id AND partner_org_id=p_partner_org_id),false) $;
+RETURNS boolean LANGUAGE sql STABLE AS $authz$ SELECT coalesce((SELECT allowed FROM public.test_dispatch_authorization WHERE shipment_id=p_shipment_id AND leg_id=p_leg_id AND partner_assignment_id=p_partner_assignment_id AND partner_org_id=p_partner_org_id),false) $authz$;
 
 -- Minimal row types needed to compile the paired public RPC proposal.
 CREATE TABLE public.krim_shipment_legs(id bigint,shipment_id bigint,status text,transport_mode_id bigint,actual_departure timestamptz,updated_at timestamptz);
