@@ -114,3 +114,21 @@ Additional exact migration definitions were inspected:
 
 The repository migration listing does not expose obvious migration filenames for several of these base tables/functions; the future-window migration's dependency on a pre-existing trigger is direct evidence that a prior definition exists outside the reviewed subset. Continue locating those exact source definitions or obtain a sanitized schema-only export for the disposable fixture. Do not invent them.
 
+
+
+## Repository-wide migration inventory check — 2026-12-03
+
+The current branch tree was inspected recursively at commit `0d726cad45f5ff43e68d56810239bae6efabf665` (2,310 tree entries; 364 files under `supabase/migrations`). This narrows the dependency search:
+
+- The migration inventory contains no filename explicitly identifying the creation of `krim_network_lanes`, a capacity-resource overbooking guard, or the base capacity table DDL.
+- `20261116015000_require_exact_route_lane_for_capacity_reservation.sql` (blob `3d1c7a9511e2635702d161e8f049c18f5314dfee`) proves the reservation RPC now joins `public.krim_network_lanes` through `a.lane_id`, matching exact origin, destination, mode and active lane status. It is a guarded function rewrite only; it does not create the lane table or `lane_id` column.
+- `20261116003000_add_leg_specific_partner_capability_evaluator.sql` (blob `ecdbcebe06b4c09f6f4b364128205b07f0f2e18a`) creates the exact-leg capability helper. The later reservation migration rewrites the reservation RPC to call this helper. Its body depends on shipment/leg, locations, countries, transport modes and partner-capability tables.
+- `20261104101527_partner_capacity_resource_registration.sql` (blob `08acb046b03b56dd84cc8e6e441a1ef82e9f9c3d`) confirms resource registration inserts into both `krim_capacity_resources` and `krim_partner_capacity_availability`, but does not define either table.
+- `20261104102236_partner_assignment_capacity_reservation.sql` (blob `b2cb1dd611fb3976aca9dcb99931b40cf8fbd621`) creates the assignment-terminal release trigger function `krim_internal.release_capacity_on_assignment_terminal()`. `20261104102714_capacity_reservation_lifecycle_release_guards.sql` creates the shipment-terminal release trigger function. Neither is the separate `private.krim_guard_capacity_resource_overbooking()` required by the future-window rewrite.
+- The recursive repository tree contains schema-review/export workflow and historical audit documents, but no checked-in plain-text schema baseline identified in this search. The 9 November export report says its encrypted artifact expired on 10 November 2026; it is not a presently usable source of DDL in this repository.
+
+### Updated dependency conclusion
+
+This is now a concrete repository-search gap, not merely an uninspected filename. The source chain for the latest reservation RPC's lane join and exact-leg helper is known, but the required base table/trigger definitions are still absent from the checked-in migration inventory and reviewed text artifacts. The next safe source is a fresh sanitized schema-only catalog/export from the authorized database owner, with exact definitions and dependency metadata. Because Production/Staging migration ledgers are divergent, do not use either live database as a fixture source until a read-only export is explicitly obtained and reviewed; do not apply anything back to either environment.
+
+No RPC-level concurrency fixture has been built or run. The fixture remains blocked on the exact base DDL and trigger/function closure.
