@@ -6,6 +6,7 @@ on:
     paths:
       - 'docs/proposals/KRIM-P0-DRIVER-TRIP-EVENT-EXACT-DRIVER-AUTHORIZATION-REMEDIATION-2026-12-03.sql'
       - 'tests/driver-trip-event/exact-driver-sql-fixture.sql'
+      - 'tests/driver-trip-event/exact-driver-concurrency-setup.sql'
       - '.github/workflows/krim-exact-driver-sql-fixture.yml'
   pull_request:
     branches:
@@ -13,6 +14,7 @@ on:
     paths:
       - 'docs/proposals/KRIM-P0-DRIVER-TRIP-EVENT-EXACT-DRIVER-AUTHORIZATION-REMEDIATION-2026-12-03.sql'
       - 'tests/driver-trip-event/exact-driver-sql-fixture.sql'
+      - 'tests/driver-trip-event/exact-driver-concurrency-setup.sql'
       - '.github/workflows/krim-exact-driver-sql-fixture.yml'
   workflow_dispatch:
 permissions:
@@ -35,7 +37,29 @@ jobs:
           --health-retries 20
     steps:
       - uses: actions/checkout@v4
-      - name: Apply proposal to disposable schema and execute exact-driver contract
+      - name: Apply proposal and run exact-driver SQL contract
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d krim_fixture -v ON_ERROR_STOP=1 -f tests/driver-trip-event/exact-driver-sql-fixture.sql
+      - name: Prepare isolated concurrency scenario
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d krim_fixture -v ON_ERROR_STOP=1 -f tests/driver-trip-event/exact-driver-concurrency-setup.sql
+      - name: Race two duplicate pickup requests and assert one event
+        env:
+          PGPASSWORD: postgres
+        shell: bash
+        run: |
+          set -euo pipefail
+          conn="host=localhost port=5432 user=postgres dbname=krim_fixture"
+          user_id="00000000-0000-0000-0000-000000000001"
+          assignment_id="00000000-0000-0000-0000-000000000303"
+          sql="SELECT set_config('request.jwt.claim.sub','${user_id}',false); SELECT public.krim_driver_record_trip_event('${assignment_id}','pickup','concurrent pickup');"
+          psql "${conn}" -v ON_ERROR_STOP=1 -c "${sql}" > /tmp/pickup-a.log 2>&1 &
+          pid_a=$!
+          psql "${conn}" -v ON_ERROR_STOP=1 -c "${sql}" > /tmp/pickup-b.log 2>&1 &
+          pid_b=$!
+          wait "${pid_a}"
+          wait "${pid_b}"
+          cat /tmp/pickup-a.log /tmp/pickup-b.log
+          psql "${conn}" -v ON_ERROR_STOP=1 -c "DO \$\$ DECLARE n integer; s text; BEGIN SELECT count(*) INTO n FROM public.krim_driver_trip_events WHERE assignment_id='${assignment_id}' AND event_type='pickup'; SELECT status INTO s FROM public.krim_driver_assignments WHERE id='${assignment_id}'; IF n<>1 OR s<>'pickup_complete' THEN RAISE EXCEPTION 'FAIL: concurrent duplicate pickup wrote % events and status %',n,s; END IF; RAISE NOTICE 'PASS: two concurrent duplicate pickup calls serialized; exactly one event recorded'; END \$\$;"
