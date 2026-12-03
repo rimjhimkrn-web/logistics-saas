@@ -69,3 +69,15 @@ Added a disposable PostgreSQL 17 fixture that:
 - Verifies exact driver succeeds, cross-driver substitution fails, rejected driver evidence fails, and revoked vehicle binding fails.
 
 Scope: this fixture compiles the SQL helper against representative disposable tables and creates the paired PL/pgSQL RPC, but does not execute the full RPC body, exercise real Supabase JWT/RLS, or reproduce all production triggers, grants, indexes, or dependencies. It is a focused SQL contract fixture, not a full KRIM clone.
+
+
+### Extended public RPC execution fixture
+
+The disposable PostgreSQL fixture was extended to execute the proposed public RPC as well as the exact-driver helper. Its test dispatch-authorization dependency is a controllable fixture stub, not the live KRIM helper. It verifies:
+- a current authorized ROAD pickup is recorded once;
+- after the fixture revokes dispatch authorization, a duplicate pickup retry raises an authorization error rather than returning idempotent success or creating another event;
+- an exception can still be reported by the assigned driver while dispatch authorization is stale.
+
+Latest run: GitHub Actions `47096847929`, PostgreSQL 17 disposable fixture, **SUCCESS** at branch head `bee49999`. All seven relevant workflows at that head completed successfully.
+
+This improves SQL execution confidence but does not validate the actual shared dispatch helper, live Supabase JWT/RLS, real table triggers/constraints, or concurrent transaction behavior.
