@@ -76,6 +76,17 @@ At commit `b05c2853a11546e22117c833af0f2aeea15aed63`, all eight push-triggered P
 
 These are sequential state-change checks inside one disposable PostgreSQL transaction. They do not simulate concurrent sessions, prove race-free locking, or certify production/Staging database behavior. No live Supabase writes or deployments occurred.
 
+## Two-session PostgreSQL lock contract — 2026-12-03
+
+The workflow at commit `e56a064a102d0fc1f33d59f7511b18c95acc1a95` completed all eight returned PR workflows successfully. The actual dispatch-helper workflow run `47124584661` executed `tests/dispatch-helper/concurrency-lock-contract.sql` and logged PASS for two independent PostgreSQL sessions:
+
+- Session A holds a capacity resource row lock; session B's `FOR UPDATE SKIP LOCKED` query does not select that locked row, and the row becomes selectable after A rolls back.
+- Session A holds a custody-style transaction advisory lock; session B cannot acquire the same key until A commits, and can acquire it after release.
+
+The separate exact-driver SQL disposable fixture also completed its two-process pickup/revocation race assertion: exactly one pickup event remained and the concurrent retry failed closed after authorization was revoked. This tests the driver trip-event fixture scenario, not capacity reservation or custody RPC races.
+
+**Scope limitation:** the new lock-contract test exercises PostgreSQL primitives with a synthetic capacity table and advisory lock key. It does not execute the complete KRIM capacity reservation or custody mutation RPC bodies, nor prove their full-schema invariants, isolation behavior, or production race safety. A next-stage integration fixture must install the reviewed mutation functions and their dependent schema in disposable PostgreSQL, then race the actual RPC calls. No live Production/Staging database writes, migrations, deployments, or merge occurred.
+
 ## Important fidelity and scope limits
 - The fixture is a minimal-schema executable port of the live Staging SQL predicates, not a byte-for-byte installation of the full production schema/function environment. Formatting and schema scaffolding differ; this workflow does not assert identical function-definition hashes.
 - Positive paths now include single-leg AIR and ROAD. ROAD eligibility has a passing disposable fixture with exact assigned driver, accepted licence documents, active vehicle binding and required approved vehicle document. Multi-leg plan and subsequent-leg custody tests passed in disposable PostgreSQL: first leg authorized; second leg denied without custody; second leg allowed after accepted custody; wrong receiving partner rejected. Full concurrency/revocation races remain untested.
