@@ -33,10 +33,9 @@ test('helper checks current driver, licence, identity evidence and vehicle', () 
     /document_type='licence_front'/,
     /document_type='licence_back'/,
     /document_type='identity_document'/,
-    /doc\\.user_id=dp\\.user_id/,
-    /doc\\.organization_id=dp\\.organization_id/,
-    /vd\\.organization_id=vehicle\\.organization_id/,
-    /v_transport_mode IS DISTINCT FROM 'ROAD'/,
+    /doc\.user_id=dp\\.user_id/,
+    /doc\.organization_id=dp\\.organization_id/,
+    /vd\.organization_id=vehicle\\.organization_id/,
     /vehicle\.verification_status='verified'/,
     /vehicle\.operational_status='active'/,
     /vb\.status='active'/,
@@ -47,6 +46,7 @@ test('helper checks current driver, licence, identity evidence and vehicle', () 
 test('public RPC uses exact helper for pickup and transit', () => {
   assert.match(rpc, /private\.krim_driver_trip_event_authorization_is_current\(/);
   assert.match(rpc, /p_assignment_id,v_user/);
+  assert.match(rpc, /v_transport_mode IS DISTINCT FROM 'ROAD'/);
 });
 
 test('idempotent returns occur after exact-driver currentness check', () => {
