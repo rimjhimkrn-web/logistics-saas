@@ -315,15 +315,15 @@ BEGIN
  UPDATE public.krim_warehouse_evidence SET created_by='00000000-0000-0000-0000-000000000099' WHERE id=1400;
  IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT FALSE THEN RAISE EXCEPTION 'evidence created by a different owner must fail'; END IF;
  UPDATE public.krim_warehouse_evidence SET created_by='00000000-0000-0000-0000-000000000001' WHERE id=1400;
- UPDATE storage.objects SET owner='00000000-0000-0000-0000-000000000099' WHERE name='300/00000000-0000-0000-0000/000000000001/proof.pdf';
+ UPDATE storage.objects SET owner='00000000-0000-0000-0000-000000000099' WHERE name='300/00000000-0000-0000-0000-000000000001/proof.pdf';
  IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT FALSE THEN RAISE EXCEPTION 'Storage object owned by a different user must fail'; END IF;
- UPDATE storage.objects SET owner='00000000-0000-0000-0000-000000000001' WHERE name='300/00000000-0000-0000-0000/000000000001/proof.pdf';
+ UPDATE storage.objects SET owner='00000000-0000-0000-0000-000000000001' WHERE name='300/00000000-0000-0000-0000-000000000001/proof.pdf';
  -- Storage object must match the evidence record and use an allowed MIME and bounded size.
  UPDATE storage.objects SET metadata='{"mimetype":"text/plain","size":"1024"}' WHERE name='300/00000000-0000-0000-0000-000000000001/proof.pdf';
  IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT FALSE THEN RAISE EXCEPTION 'unsupported evidence MIME must fail'; END IF;
  UPDATE storage.objects SET metadata='{"mimetype":"application/pdf","size":"10485761"}' WHERE name='300/00000000-0000-0000-0000-000000000001/proof.pdf';
  IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT FALSE THEN RAISE EXCEPTION 'oversized evidence object must fail'; END IF;
- UPDATE storage.objects SET metadata='{"mimetype":"application/pdf","size":"1024"}' WHERE name='300/00000000-0000-0000-0000/000000000001/proof.pdf';
+ UPDATE storage.objects SET metadata='{"mimetype":"application/pdf","size":"1024"}' WHERE name='300/00000000-0000-0000-0000-000000000001/proof.pdf';
  IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT FALSE THEN RAISE EXCEPTION 'missing evidence object must fail'; END IF;
  UPDATE storage.objects SET metadata='{"mimetype":"application/pdf","size":"1024"}' WHERE name='300/00000000-0000-0000-0000-000000000001/proof.pdf';
  RAISE NOTICE 'PASS: actual Staging function bodies; valid single-leg AIR and ROAD; valid multi-leg first leg and subsequent leg only after accepted custody; wrong custody receiver rejected; revoked custody and cancelled assignment revalidation rejected; ROAD missing licence and required vehicle document rejected; inactive partner capability and suspended country operating pack rejected; inactive market rejected and active market accepted; evidence record/object owner mismatches rejected; missing service area; invalid evidence path; cancelled reservation; expired compliance; wrong identity tuples; endpoint-only coverage; warehouse picked/reserved state; MIME/size/object existence';
