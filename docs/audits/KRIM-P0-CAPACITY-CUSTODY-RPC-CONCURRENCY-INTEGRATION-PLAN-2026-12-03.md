@@ -206,3 +206,44 @@ Do not enable RLS solely to silence the advisory. Enabling it without a reviewed
 ### Scope and CI
 
 The latest documentation commit `2daaadd9e0dae2b76c1135ad49e366bc8f3b672e` subsequently completed all eight PR workflows successfully. This confirms the PR's automated checks for that commit; it does not certify Production runtime behavior or the still-pending full capacity/custody RPC concurrency fixture.
+
+
+## Read-only Production ↔ Staging capacity/custody function fingerprint comparison — 2026-12-03
+
+A metadata-only comparison was run against the Production project `ebltviniygljwwseplph` and Staging project `qrpcivhdxobiaofppbkl`. It retrieved function definitions only inside PostgreSQL to compute MD5 fingerprints; no function body, row data, or secrets were exported. No writes or DDL were executed.
+
+### Identical function fingerprints
+
+The following exact definitions matched between Production and Staging:
+
+- `private.krim_guard_capacity_resource_overbooking()`: `fcb84a02da2f869127d6838eaceb1132`
+- `public.krim_create_leg_custody_transfer(bigint,bigint,jsonb,text,text,text,text,text)`: `189af1d0dd3df0e620c9ee86668bd42d`
+- `public.krim_respond_to_leg_custody_transfer(bigint,boolean,text)`: `77ec2184963fc619f986ec6fcd0bd1cc`
+
+The inspected supporting tables also exist in Staging: capacity resources, availability, network lanes, reservations, leg bindings, reservation/binding events, and custody transfer/event tables. All nine inspected Staging tables have RLS enabled and FORCE RLS disabled.
+
+### Material function drift detected
+
+Three important function bodies do **not** match:
+
+| Function | Production fingerprint | Staging fingerprint |
+|---|---|---|
+| `private.krim_has_permission(uuid,bigint,text)` | `08d5abfac01e98902961de5949206c4c` | `6613e45d572c2f5f06288121242f1958` |
+| `private.krim_partner_capability_covers_shipment_leg(bigint,bigint)` | `ba91279d18c133a011fb594a481f47a9` | `554c1ba8fba639cc26898f74093a11be` |
+| `public.krim_partner_reserve_shipment_leg_capacity(bigint,timestamptz,timestamptz,text)` | `bf27ff73801d9199b5353e76ba328927` | `3aed60a66d71fa66e80f162141e2b54f` |
+
+All six functions inspected are SECURITY DEFINER. Their configured search_path values matched between environments, but equal search_path does not imply equal authorization or business logic.
+
+### Test and operational consequence
+
+- Do not treat Production and Staging as interchangeable fixtures.
+- A Staging concurrency fixture must use Staging's exact reservation RPC and helper definitions; a Production certification fixture must use Production's exact definitions.
+- The permission and capability helper drift must be explained against the respective migration ledgers and source history before any environment is promoted or reconciled.
+- The three matching functions do not prove the full dependency closure or table/index/policy equivalence.
+- This result strengthens the existing NO-GO against blind migration replay or schema synchronization.
+
+### CI refresh
+
+All eight PR workflows for documentation commit `9fe55ef7f77b3213a14b0e09cb8bcddee8e65419` completed successfully. Both previously in-progress disposable PostgreSQL jobs completed successfully: Driver Assignment Identity Fixture and actual dispatch-helper + two-session lock contract. These tests do not cover the capacity/custody RPCs.
+
+No live database changes, migrations, deployment, or merge were performed.
