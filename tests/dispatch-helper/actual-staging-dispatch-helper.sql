@@ -194,7 +194,31 @@ BEGIN
  UPDATE public.krim_capacity_reservations SET status='confirmed' WHERE id=500;
  UPDATE public.krim_partner_compliance_reviews SET valid_until=now()-interval '1 day' WHERE id=800;
  IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT FALSE THEN RAISE EXCEPTION 'expired compliance should fail'; END IF;
- RAISE NOTICE 'PASS: actual Staging function bodies; valid single-leg; missing service area; invalid evidence path; cancelled reservation; expired compliance';
+ -- Identity tuple must bind to the exact shipment, leg, assignment and partner.
+ IF private.krim_leg_dispatch_authorization_is_current(999,200,400,300) IS NOT FALSE THEN RAISE EXCEPTION 'wrong shipment identity must fail'; END IF;
+ IF private.krim_leg_dispatch_authorization_is_current(100,999,400,300) IS NOT FALSE THEN RAISE EXCEPTION 'wrong leg identity must fail'; END IF;
+ IF private.krim_leg_dispatch_authorization_is_current(100,200,999,300) IS NOT FALSE THEN RAISE EXCEPTION 'wrong partner assignment must fail'; END IF;
+ IF private.krim_leg_dispatch_authorization_is_current(100,200,400,999) IS NOT FALSE THEN RAISE EXCEPTION 'wrong partner organization must fail'; END IF;
+ -- Endpoint coverage must cover both route endpoints, not merely the country.
+ UPDATE public.krim_partner_service_areas SET coverage_type='location',location_id=10 WHERE id=1000;
+ IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT FALSE THEN RAISE EXCEPTION 'origin-only location coverage must fail destination check'; END IF;
+ UPDATE public.krim_partner_service_areas SET coverage_type='country',location_id=NULL WHERE id=1000;
+ -- Warehouse handover requires picked stock and forbids remaining reserved stock.
+ INSERT INTO public.krim_warehouse_shipment_allocations VALUES (1301,300,1200,100,200,'reserved');
+ IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT FALSE THEN RAISE EXCEPTION 'remaining reserved allocation must fail handover'; END IF;
+ DELETE FROM public.krim_warehouse_shipment_allocations WHERE id=1301;
+ UPDATE public.krim_warehouse_shipment_allocations SET status='reserved' WHERE id=1300;
+ IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT FALSE THEN RAISE EXCEPTION 'absence of picked allocation must fail handover'; END IF;
+ UPDATE public.krim_warehouse_shipment_allocations SET status='picked' WHERE id=1300;
+ -- Storage object must match the evidence record and use an allowed MIME and bounded size.
+ UPDATE storage.objects SET metadata='{"mimetype":"text/plain","size":"1024"}' WHERE name='300/00000000-0000-0000-0000-000000000001/proof.pdf';
+ IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT FALSE THEN RAISE EXCEPTION 'unsupported evidence MIME must fail'; END IF;
+ UPDATE storage.objects SET metadata='{"mimetype":"application/pdf","size":"10485761"}' WHERE name='300/00000000-0000-0000-0000-000000000001/proof.pdf';
+ IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT FALSE THEN RAISE EXCEPTION 'oversized evidence object must fail'; END IF;
+ UPDATE storage.objects SET metadata='{"mimetype":"application/pdf","size":"1024"}' WHERE name='300/00000000-0000-0000-0000/000000000001/proof.pdf';
+ IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT FALSE THEN RAISE EXCEPTION 'missing evidence object must fail'; END IF;
+ UPDATE storage.objects SET metadata='{"mimetype":"application/pdf","size":"1024"}' WHERE name='300/00000000-0000-0000-0000-000000000001/proof.pdf';
+ RAISE NOTICE 'PASS: actual Staging function bodies; valid single-leg; missing service area; invalid evidence path; cancelled reservation; expired compliance; wrong identity tuples; endpoint-only coverage; warehouse picked/reserved state; MIME/size/object existence';
 END
 $test$;
 ROLLBACK;
