@@ -90,3 +90,14 @@ Added a PostgreSQL 17 two-session race test. A disposable trigger delays the fir
 Latest run: GitHub Actions `47097232847`, **SUCCESS**, head `e7831d7d`. Log confirms the two concurrent calls returned and the one-event assertion passed.
 
 This test validates same-assignment duplicate pickup serialization in the isolated PostgreSQL fixture. It does not prove behavior under Supabase JWT/RLS, actual KRIM triggers and full schema, multiple database nodes, transaction isolation changes, or concurrent revocation of capacity/authorization rows. Transit concurrency and cross-event races remain untested. The fixture dispatch-authorization dependency is still a controlled stub.
+
+
+### Authorization revocation race and transit retry tests
+
+A new race scenario revokes the fixture dispatch authorization from a trigger during the first pickup transaction, while that transaction holds the driver-assignment row lock. A second independent psql session submits the same pickup. The test asserts exactly one request succeeds, the competing request fails closed after it acquires the assignment lock and re-checks authorization, one pickup event exists, the assignment remains `pickup_complete`, and authorization is now revoked.
+
+Latest run: `47097529011`, **SUCCESS**, code head `3d4a67c0`. Logs show one expected authorization error for the competing session and the final one-event/revoked-authorization assertion passed.
+
+The SQL fixture was then expanded to execute an authorized pickup followed by an authorized `in_transit` event, and to verify that duplicate pickup and duplicate transit retries both fail closed after dispatch authorization is revoked. Latest fixture run: `47097704197`, **SUCCESS**, code head `bd9a1960`.
+
+Coverage remains limited to the disposable PostgreSQL contract model. The authorization helper is a controllable table-backed stub; the race revokes authorization at the fixture trigger boundary rather than testing the live helper's internal capacity/partner rows. No true simultaneous transit race or production JWT/RLS concurrency is claimed. Real Staging/Production remain untouched.
