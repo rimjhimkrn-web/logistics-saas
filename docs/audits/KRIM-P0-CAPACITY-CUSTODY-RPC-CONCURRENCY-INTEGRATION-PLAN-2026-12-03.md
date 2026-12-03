@@ -80,3 +80,37 @@ The custody RPC additionally calls `private.krim_has_permission`, reads shipment
 
 **Stop condition:** the current repository inspection has not yet established a complete, hash-pinned DDL and function dependency closure for the capacity trigger, exact-leg capability helper, network lane schema, all audit/event triggers, and auth/permission primitives. No disposable RPC integration test is claimed or added in this step. Do not use always-true business-rule stubs or manually approximate missing columns. Continue source discovery until every referenced function, trigger and column has a reviewed source; otherwise report the exact unresolved dependency and keep the fixture blocked.
 
+
+## Deeper RPC and lock-path source review — 2026-12-03
+
+Additional exact migration definitions were inspected:
+
+- `20261104102236_partner_assignment_capacity_reservation.sql` — initial reservation RPC and assignment-terminal release trigger (blob `b2cb1dd611fb3976aca9dcb99931b40cf8fbd621`).
+- `20261104102345_capacity_reservation_authorization_and_idempotency_guards.sql` — hardened reservation RPC (blob `623a98eb6bb664b7886351f9bd150ff4e1b46aed`).
+- `20261115173000_reserve_future_capacity_by_overlapping_trip_window.sql` — dynamically rewrites `private.krim_guard_capacity_resource_overbooking()` and the reservation RPC to count only overlapping planned windows at both availability and shared-resource levels (blob `2eb0b032c6c2a93ecb3b5c467f3f76208a61bc6c`).
+- `20261115173500_lock_resource_during_capacity_selection.sql` — changes candidate locking from `FOR UPDATE OF a SKIP LOCKED` to `FOR UPDATE OF r, a SKIP LOCKED`, so concurrent requests using different availability rows for one physical resource contend on the shared resource row (blob `8d4933e4c4511533c81bbec8697873f303b7aac3`).
+- `20261115160000_enforce_global_capacity_reservation_idempotency.sql` — partial unique index on non-null reservation idempotency keys (blob `5005b59e1e36403b636523f597003c57977b244f`).
+- `20261116003000_add_leg_specific_partner_capability_evaluator.sql` and `20261116003500_use_exact_leg_capability_for_capacity_reservation.sql` — exact-leg capability evaluator and RPC replacement (blob `ecdbcebe06b4c09f6f4b364128205b07f0f2e18a` and `7afde7fe4e582a64158fea46e0efe18eeae21525`).
+- `20261116015000_require_exact_route_lane_for_capacity_reservation.sql` — adds exact active network-lane, origin, destination and mode join, plus resource transport-mode match (blob `3d1c7a9511e2635702d161e8f049c18f5314dfee`).
+- `20261105084623_require_active_membership_for_permission_checks.sql` — permission helper requires active membership and active organization (blob `79aa651a9924941e89ee5e62907b6013b1925b9c`).
+
+### Concurrency observations to preserve in integration tests
+
+1. The reservation candidate query now locks both the availability row and the parent resource row. Test two separate availability records referencing the same resource; a test with only one availability row would miss the reason for the later locking migration.
+2. The reservation RPC's global unique idempotency index is a second line of defence after its lookup. The concurrent same-key test must assert one committed reservation and record the losing RPC's exact behavior (replay or unique violation), not assume the loser will return a replay.
+3. The future-window overbooking trigger counts active reservations for the same resource only when their planned intervals overlap, and locks the resource/availability rows. Test overlapping, touching-boundary and disjoint windows, and cross-availability rows.
+4. The custody create RPC locks both leg rows and then takes an advisory transaction lock scoped to releasing organization plus idempotency key. The response RPC locks the transfer row and receiving leg.
+5. **Potential race requiring proof:** custody create and response functions check receiving assignment and confirmed binding/reservation using `EXISTS` reads without explicitly locking those prerequisite rows. Concurrent assignment cancellation or capacity release may therefore interleave with custody creation/acceptance unless another trigger/constraint or lock path serializes it. Do not call this a confirmed vulnerability yet; build a two-session test that races the exact RPC with the actual terminal-release path and inspect final transfer, assignment, binding and reservation states.
+
+### Still-unresolved exact source dependencies
+
+- The original definition and creation migration for `private.krim_guard_capacity_resource_overbooking()` (the future-window migration uses `pg_get_functiondef` on it but does not create it).
+- DDL for `public.krim_network_lanes` and the `lane_id` column/constraints on `krim_partner_capacity_availability`.
+- Canonical CREATE TABLE definitions for capacity resources, availability, reservations, leg bindings and their event tables, including all triggers and indexes.
+- Canonical shipment/leg/assignment/plan/cargo schemas and their triggers needed by custody RPCs.
+- Exact `private.krim_has_permission` dependency tables and the deployed auth function environment; the permission helper migration inspected is a replacement function only, not the full dependency schema.
+- Storage objects schema/ownership semantics and relevant bucket fixture. A simple hand-written table would not certify Supabase Storage behavior.
+- The exact audit-event schema and any triggers attached to all touched rows.
+
+The repository migration listing does not expose obvious migration filenames for several of these base tables/functions; the future-window migration's dependency on a pre-existing trigger is direct evidence that a prior definition exists outside the reviewed subset. Continue locating those exact source definitions or obtain a sanitized schema-only export for the disposable fixture. Do not invent them.
+
