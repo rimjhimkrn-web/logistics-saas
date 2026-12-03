@@ -81,3 +81,12 @@ The disposable PostgreSQL fixture was extended to execute the proposed public RP
 Latest run: GitHub Actions `47096847929`, PostgreSQL 17 disposable fixture, **SUCCESS** at branch head `bee49999`. All seven relevant workflows at that head completed successfully.
 
 This improves SQL execution confidence but does not validate the actual shared dispatch helper, live Supabase JWT/RLS, real table triggers/constraints, or concurrent transaction behavior.
+
+
+### Concurrent duplicate-pickup SQL test
+
+Added a PostgreSQL 17 two-session race test. A disposable trigger delays the first pickup insert while its transaction holds the driver-assignment row lock. Two independent psql sessions then invoke the same pickup RPC for the same driver assignment. Both calls complete successfully; the second waits for the first transaction, observes the committed pickup state/event, and follows the post-authorization idempotent return. A final assertion confirms exactly one pickup event and assignment status `pickup_complete`.
+
+Latest run: GitHub Actions `47097232847`, **SUCCESS**, head `e7831d7d`. Log confirms the two concurrent calls returned and the one-event assertion passed.
+
+This test validates same-assignment duplicate pickup serialization in the isolated PostgreSQL fixture. It does not prove behavior under Supabase JWT/RLS, actual KRIM triggers and full schema, multiple database nodes, transaction isolation changes, or concurrent revocation of capacity/authorization rows. Transit concurrency and cross-event races remain untested. The fixture dispatch-authorization dependency is still a controlled stub.
