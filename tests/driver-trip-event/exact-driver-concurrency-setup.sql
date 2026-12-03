@@ -16,6 +16,10 @@ BEGIN
   IF NEW.assignment_id='00000000-0000-0000-0000-000000000303'::uuid
      AND NEW.event_type='pickup' THEN
     PERFORM pg_catalog.pg_sleep(2);
+    -- Simulate authorization revocation while the first event transaction
+    -- still owns the assignment lock. The competing request must re-check it.
+    UPDATE public.test_dispatch_authorization SET allowed=false
+    WHERE shipment_id=101 AND leg_id=1001 AND partner_assignment_id=11 AND partner_org_id=500;
   END IF;
   RETURN NEW;
 END $$;
