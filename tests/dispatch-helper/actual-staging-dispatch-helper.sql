@@ -326,7 +326,28 @@ BEGIN
  UPDATE storage.objects SET metadata='{"mimetype":"application/pdf","size":"1024"}' WHERE name='300/00000000-0000-0000-0000-000000000001/proof.pdf';
  IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT FALSE THEN RAISE EXCEPTION 'missing evidence object must fail'; END IF;
  UPDATE storage.objects SET metadata='{"mimetype":"application/pdf","size":"1024"}' WHERE name='300/00000000-0000-0000-0000-000000000001/proof.pdf';
- RAISE NOTICE 'PASS: actual Staging function bodies; valid single-leg AIR and ROAD; valid multi-leg first leg and subsequent leg only after accepted custody; wrong custody receiver rejected; revoked custody and cancelled assignment revalidation rejected; ROAD missing licence and required vehicle document rejected; inactive partner capability and suspended country operating pack rejected; inactive market rejected and active market covers both route endpoints; evidence record/object owner mismatches rejected; missing service area; invalid evidence path; cancelled reservation; expired compliance; wrong identity tuples; endpoint-only coverage; warehouse picked/reserved state; MIME/size/object existence';
+ -- Effective-date, service-type, weight and region boundaries for capability/service-area eligibility.
+ UPDATE public.krim_partner_capabilities SET effective_from=now()+interval '1 day' WHERE id IN (900,901);
+ IF private.krim_partner_capability_covers_shipment_leg(300,200) IS NOT FALSE THEN RAISE EXCEPTION 'future-dated partner capability must fail'; END IF;
+ UPDATE public.krim_partner_capabilities SET effective_from=now()-interval '1 day',effective_until=now()-interval '1 second' WHERE id IN (900,901);
+ IF private.krim_partner_capability_covers_shipment_leg(300,200) IS NOT FALSE THEN RAISE EXCEPTION 'expired partner capability must fail'; END IF;
+ UPDATE public.krim_partner_capabilities SET effective_until=now()+interval '30 days',max_weight_kg=499 WHERE id IN (900,901);
+ IF private.krim_partner_capability_covers_shipment_leg(300,200) IS NOT FALSE THEN RAISE EXCEPTION 'capability weight limit below shipment weight must fail'; END IF;
+ UPDATE public.krim_partner_capabilities SET max_weight_kg=1000,coverage_region='West' WHERE id IN (900,901);
+ IF private.krim_partner_capability_covers_shipment_leg(300,200) IS NOT FALSE THEN RAISE EXCEPTION 'capability region mismatch must fail'; END IF;
+ UPDATE public.krim_partner_capabilities SET coverage_region=NULL WHERE id IN (900,901);
+ UPDATE public.krim_partner_capabilities SET service_type='specialist' WHERE id IN (900,901);
+ IF private.krim_partner_has_active_service_area_for_location(300,10,2) IS NOT FALSE THEN RAISE EXCEPTION 'service-area service type without matching capability must fail'; END IF;
+ UPDATE public.krim_partner_capabilities SET service_type='freight' WHERE id IN (900,901);
+ UPDATE public.krim_partner_service_areas SET effective_from=now()+interval '1 day' WHERE id=1000;
+ IF private.krim_partner_has_active_service_area_for_location(300,10,2) IS NOT FALSE THEN RAISE EXCEPTION 'future-dated service area must fail'; END IF;
+ UPDATE public.krim_partner_service_areas SET effective_from=now()-interval '1 day',effective_until=now()-interval '1 second' WHERE id=1000;
+ IF private.krim_partner_has_active_service_area_for_location(300,10,2) IS NOT FALSE THEN RAISE EXCEPTION 'expired service area must fail'; END IF;
+ UPDATE public.krim_partner_service_areas SET effective_until=now()+interval '30 days' WHERE id=1000;
+ UPDATE public.krim_country_operating_packs SET next_review_at=now()-interval '1 second' WHERE jurisdiction_code='TL';
+ IF private.krim_partner_has_active_service_area_for_location(300,10,2) IS NOT FALSE THEN RAISE EXCEPTION 'operating pack past review deadline must fail'; END IF;
+ UPDATE public.krim_country_operating_packs SET next_review_at=now()+interval '30 days' WHERE jurisdiction_code='TL';
+ RAISE NOTICE 'PASS: actual Staging function bodies; valid single-leg AIR and ROAD; valid multi-leg first leg and subsequent leg only after accepted custody; wrong custody receiver rejected; revoked custody and cancelled assignment revalidation rejected; ROAD missing licence and required vehicle document rejected; inactive partner capability, suspended/overdue operating pack, future/expired capability and service-area dates, weight/region/service-type boundaries rejected; inactive market rejected and active market covers both route endpoints; evidence record/object owner mismatches rejected; missing service area; invalid evidence path; cancelled reservation; expired compliance; wrong identity tuples; endpoint-only coverage; warehouse picked/reserved state; MIME/size/object existence';
 END
 $test$;
 ROLLBACK;
