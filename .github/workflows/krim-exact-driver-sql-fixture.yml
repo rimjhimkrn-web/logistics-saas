@@ -1,0 +1,41 @@
+name: KRIM Exact Driver SQL Disposable PostgreSQL Fixture
+on:
+  push:
+    branches:
+      - fix/driver-staging-supabase-isolation-2026-12-01
+    paths:
+      - 'docs/proposals/KRIM-P0-DRIVER-TRIP-EVENT-EXACT-DRIVER-AUTHORIZATION-REMEDIATION-2026-12-03.sql'
+      - 'tests/driver-trip-event/exact-driver-sql-fixture.sql'
+      - '.github/workflows/krim-exact-driver-sql-fixture.yml'
+  pull_request:
+    branches:
+      - staging/driver-ecosystem
+    paths:
+      - 'docs/proposals/KRIM-P0-DRIVER-TRIP-EVENT-EXACT-DRIVER-AUTHORIZATION-REMEDIATION-2026-12-03.sql'
+      - 'tests/driver-trip-event/exact-driver-sql-fixture.sql'
+      - '.github/workflows/krim-exact-driver-sql-fixture.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  postgres-contract:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: krim_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d krim_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply proposal to disposable schema and execute exact-driver contract
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d krim_fixture -v ON_ERROR_STOP=1 -f tests/driver-trip-event/exact-driver-sql-fixture.sql
