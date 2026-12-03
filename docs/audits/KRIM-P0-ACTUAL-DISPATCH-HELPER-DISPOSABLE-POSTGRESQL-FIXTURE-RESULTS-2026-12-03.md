@@ -52,6 +52,18 @@ The first market-positive assertion incorrectly expected the entire dispatch aut
 
 At the same commit, the Driver Assignment Identity PostgreSQL Fixture and staging Supabase isolation contract also completed successfully. The Exact Driver SQL Disposable PostgreSQL Fixture was still in progress at the time of this report update; do not describe all eight workflows as passed for this commit.
 
+## Capability and service-area boundary expansion — 2026-12-03
+
+At commit `b1b661a2c146e090f51a4bbb1835baab407ef9d8`, the actual dispatch-helper disposable PostgreSQL workflow run `47123655474` passed. Additional assertions now reject:
+- Future-dated and expired partner capabilities.
+- Capability maximum weight below the shipment's declared weight.
+- Capability region mismatch.
+- Service-area service type without a matching verified capability.
+- Future-dated and expired partner service areas.
+- Country operating packs whose next-review deadline has passed.
+
+All eight workflows associated with the commit's push completed successfully: actual dispatch helper, exact-driver SQL fixture, driver assignment identity fixture, staging isolation contract, trip-event contract harness, trip-event SQL proposal structure, static link audit and driver HTML dependency audit. The actual-helper PASS log confirms the expanded boundary assertions executed. No live Supabase writes or deployments occurred.
+
 ## Important fidelity and scope limits
 - The fixture is a minimal-schema executable port of the live Staging SQL predicates, not a byte-for-byte installation of the full production schema/function environment. Formatting and schema scaffolding differ; this workflow does not assert identical function-definition hashes.
 - Positive paths now include single-leg AIR and ROAD. ROAD eligibility has a passing disposable fixture with exact assigned driver, accepted licence documents, active vehicle binding and required approved vehicle document. Multi-leg plan and subsequent-leg custody tests passed in disposable PostgreSQL: first leg authorized; second leg denied without custody; second leg allowed after accepted custody; wrong receiving partner rejected. Full concurrency/revocation races remain untested.
@@ -73,7 +85,7 @@ At the tested commit, all eight returned PR workflow runs completed successfully
 
 ## Next required tests
 1. Add additional revocation/revalidation assertions for accepted custody and partner assignment state.
-2. Expand capability effective-date, weight/service-type and operating-pack expiry/approval boundaries; extend market/location and evidence ownership cases as needed.
+2. Add negative tests for malformed capability metadata and market/location mismatches; test concurrent capacity/custody revalidation.
 3. Build true concurrent transaction/race tests for capacity binding, reservation, partner assignment, compliance, service area, handover and custody.
 4. Keep exact-driver trip-event wrapper testing separate and then combine it with the actual helper in the same disposable environment.
 5. Perform separate live JWT/RLS certification only in a controlled non-production test environment.
