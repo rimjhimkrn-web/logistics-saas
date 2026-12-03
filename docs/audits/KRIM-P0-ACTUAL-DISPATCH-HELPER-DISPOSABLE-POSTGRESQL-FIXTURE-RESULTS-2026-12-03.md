@@ -37,6 +37,21 @@ The fixture includes a synthetic `storage.objects` catalog with owner and metada
 
 The SQL fixture first failed due to a missing closing parenthesis in the nested ROAD vehicle-document predicate. The failure was inspected from the actual GitHub Actions job log, corrected, and the workflow was rerun successfully.
 
+
+## Supplemental revalidation — 2026-12-03
+
+The fixture was extended after the earlier report snapshot. At commit `ffe6f80a5bbcd7a9a04d683f38f550d2a1a24990`, the actual dispatch-helper disposable PostgreSQL workflow run `47123286580` completed successfully. Its job log emitted a PASS notice covering:
+- Inactive partner capability rejected.
+- Suspended country operating pack rejected.
+- Inactive market rejected; active market coverage independently verified for both origin and destination endpoints.
+- Evidence record creator mismatch rejected.
+- Storage object owner mismatch rejected.
+- Existing AIR/ROAD, multi-leg custody, revocation, assignment, compliance, reservation, warehouse handover, evidence path, MIME and size assertions retained.
+
+The first market-positive assertion incorrectly expected the entire dispatch authorization to pass while only market coverage had been changed; diagnostics showed both endpoint service-area predicates and the combined partner capability predicate were true. The assertion was narrowed to the intended service-area boundary. The corrected fixture passed. This does not establish full dispatch authorization for an otherwise incomplete scenario.
+
+At the same commit, the Driver Assignment Identity PostgreSQL Fixture and staging Supabase isolation contract also completed successfully. The Exact Driver SQL Disposable PostgreSQL Fixture was still in progress at the time of this report update; do not describe all eight workflows as passed for this commit.
+
 ## Important fidelity and scope limits
 - The fixture is a minimal-schema executable port of the live Staging SQL predicates, not a byte-for-byte installation of the full production schema/function environment. Formatting and schema scaffolding differ; this workflow does not assert identical function-definition hashes.
 - Positive paths now include single-leg AIR and ROAD. ROAD eligibility has a passing disposable fixture with exact assigned driver, accepted licence documents, active vehicle binding and required approved vehicle document. Multi-leg plan and subsequent-leg custody tests passed in disposable PostgreSQL: first leg authorized; second leg denied without custody; second leg allowed after accepted custody; wrong receiving partner rejected. Full concurrency/revocation races remain untested.
@@ -58,7 +73,7 @@ At the tested commit, all eight returned PR workflow runs completed successfully
 
 ## Next required tests
 1. Add additional revocation/revalidation assertions for accepted custody and partner assignment state.
-2. Add remaining negative cases for capability, operating pack, market/location coverage, evidence ownership and custody identity.
+2. Expand capability effective-date, weight/service-type and operating-pack expiry/approval boundaries; extend market/location and evidence ownership cases as needed.
 3. Build true concurrent transaction/race tests for capacity binding, reservation, partner assignment, compliance, service area, handover and custody.
 4. Keep exact-driver trip-event wrapper testing separate and then combine it with the actual helper in the same disposable environment.
 5. Perform separate live JWT/RLS certification only in a controlled non-production test environment.
