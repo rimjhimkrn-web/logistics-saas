@@ -210,9 +210,51 @@ INSERT INTO public.krim_driver_verification_documents VALUES
 INSERT INTO public.krim_vehicle_document_requirements VALUES ('TL','van',true,'registration');
 INSERT INTO public.krim_vehicle_documents VALUES (1502,'registration','approved',current_date+30);
 
+-- Multi-leg AIR plan fixture: first leg may dispatch; second leg is gated on accepted custody.
+INSERT INTO public.krim_shipments VALUES (102,10,11,'AIR',400);
+INSERT INTO public.krim_shipment_leg_plans VALUES (1600,102,'active',2);
+INSERT INTO public.krim_shipment_legs VALUES
+ (202,102,'assigned',1,1601,10,11,2),
+ (203,102,'assigned',2,1602,10,11,2);
+INSERT INTO public.krim_shipment_leg_plan_items VALUES
+ (1601,1600,1,10,11,2,300,402),
+ (1602,1600,2,10,11,2,300,403);
+INSERT INTO public.krim_shipment_partner_assignments VALUES
+ (402,102,202,300,'accepted'),
+ (403,102,203,300,'accepted');
+INSERT INTO public.krim_capacity_reservations VALUES
+ (502,102,202,300,'confirmed'),
+ (503,102,203,300,'confirmed');
+INSERT INTO public.krim_capacity_leg_bindings VALUES
+ (602,102,202,'confirmed',502),
+ (603,102,203,'confirmed',503);
+INSERT INTO public.krim_shipment_leg_dispatch_authorizations VALUES
+ (702,102,202,402,300,602,502,'authorized'),
+ (703,102,203,403,300,603,503,'authorized');
+INSERT INTO public.krim_warehouse_tasks VALUES
+ (1102,'dispatch_handover','completed',300,102,202,1202),
+ (1103,'dispatch_handover','completed',300,102,203,1203);
+INSERT INTO public.krim_warehouse_shipment_allocations VALUES
+ (1303,300,1202,102,202,'picked'),
+ (1304,300,1203,102,203,'picked');
+INSERT INTO public.krim_warehouse_evidence VALUES
+ (1402,1102,300,1202,'dispatch_proof','krim-warehouse-evidence','300/00000000-0000-0000-0000-000000000003/leg-one.pdf','00000000-0000-0000-0000-000000000003'),
+ (1403,1103,300,1203,'dispatch_proof','krim-warehouse-evidence','300/00000000-0000-0000-0000-000000000004/leg-two.pdf','00000000-0000-0000-0000-000000000004');
+INSERT INTO storage.objects VALUES
+ ('krim-warehouse-evidence','300/00000000-0000-0000-0000-000000000003/leg-one.pdf','00000000-0000-0000-0000-000000000003','{"mimetype":"application/pdf","size":"1024"}'),
+ ('krim-warehouse-evidence','300/00000000-0000-0000-0000-000000000004/leg-two.pdf','00000000-0000-0000-0000-000000000004','{"mimetype":"application/pdf","size":"1024"}');
+
 DO $test$
 BEGIN
  IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT TRUE THEN RAISE EXCEPTION 'positive single-leg AIR authorization should pass'; END IF;
+ IF private.krim_leg_dispatch_authorization_is_current(102,202,402,300) IS NOT TRUE THEN RAISE EXCEPTION 'first leg in active two-leg plan should pass'; END IF;
+ IF private.krim_leg_dispatch_authorization_is_current(102,203,403,300) IS NOT FALSE THEN RAISE EXCEPTION 'subsequent leg without accepted custody must fail'; END IF;
+ INSERT INTO public.krim_shipment_leg_custody_transfers VALUES (1700,102,202,203,'accepted',300);
+ IF private.krim_leg_dispatch_authorization_is_current(102,203,403,300) IS NOT TRUE THEN RAISE EXCEPTION 'subsequent leg with accepted custody should pass'; END IF;
+ UPDATE public.krim_shipment_leg_custody_transfers SET receiving_organization_id=999 WHERE id=1700;
+ IF private.krim_leg_dispatch_authorization_is_current(102,203,403,300) IS NOT FALSE THEN RAISE EXCEPTION 'custody accepted by wrong receiving partner must fail'; END IF;
+ UPDATE public.krim_shipment_leg_custody_transfers SET receiving_organization_id=300 WHERE id=1700;
+
  IF private.krim_leg_dispatch_authorization_is_current(101,201,401,300) IS NOT TRUE THEN RAISE EXCEPTION 'valid ROAD dispatch with verified assigned driver and vehicle should pass'; END IF;
  DELETE FROM public.krim_driver_verification_documents WHERE profile_id=1501 AND document_type='licence_back';
  IF private.krim_leg_dispatch_authorization_is_current(101,201,401,300) IS NOT FALSE THEN RAISE EXCEPTION 'ROAD dispatch without accepted licence back must fail'; END IF;
@@ -256,7 +298,7 @@ BEGIN
  UPDATE storage.objects SET metadata='{"mimetype":"application/pdf","size":"1024"}' WHERE name='300/00000000-0000-0000-0000/000000000001/proof.pdf';
  IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT FALSE THEN RAISE EXCEPTION 'missing evidence object must fail'; END IF;
  UPDATE storage.objects SET metadata='{"mimetype":"application/pdf","size":"1024"}' WHERE name='300/00000000-0000-0000-0000-000000000001/proof.pdf';
- RAISE NOTICE 'PASS: actual Staging function bodies; valid single-leg AIR and ROAD; ROAD missing licence and required vehicle document rejected; missing service area; invalid evidence path; cancelled reservation; expired compliance; wrong identity tuples; endpoint-only coverage; warehouse picked/reserved state; MIME/size/object existence';
+ RAISE NOTICE 'PASS: actual Staging function bodies; valid single-leg AIR and ROAD; valid multi-leg first leg and subsequent leg only after accepted custody; wrong custody receiver rejected; ROAD missing licence and required vehicle document rejected; missing service area; invalid evidence path; cancelled reservation; expired compliance; wrong identity tuples; endpoint-only coverage; warehouse picked/reserved state; MIME/size/object existence';
 END
 $test$;
 ROLLBACK;
