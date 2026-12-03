@@ -251,6 +251,12 @@ BEGIN
  IF private.krim_leg_dispatch_authorization_is_current(102,203,403,300) IS NOT FALSE THEN RAISE EXCEPTION 'subsequent leg without accepted custody must fail'; END IF;
  INSERT INTO public.krim_shipment_leg_custody_transfers VALUES (1700,102,202,203,'accepted',300);
  IF private.krim_leg_dispatch_authorization_is_current(102,203,403,300) IS NOT TRUE THEN RAISE EXCEPTION 'subsequent leg with accepted custody should pass'; END IF;
+ UPDATE public.krim_shipment_leg_custody_transfers SET status='revoked' WHERE id=1700;
+ IF private.krim_leg_dispatch_authorization_is_current(102,203,403,300) IS NOT FALSE THEN RAISE EXCEPTION 'revoked custody transfer must block subsequent leg'; END IF;
+ UPDATE public.krim_shipment_leg_custody_transfers SET status='accepted' WHERE id=1700;
+ UPDATE public.krim_shipment_partner_assignments SET status='cancelled' WHERE id=403;
+ IF private.krim_leg_dispatch_authorization_is_current(102,203,403,300) IS NOT FALSE THEN RAISE EXCEPTION 'cancelled receiving partner assignment must block subsequent leg'; END IF;
+ UPDATE public.krim_shipment_partner_assignments SET status='accepted' WHERE id=403;
  UPDATE public.krim_shipment_leg_custody_transfers SET receiving_organization_id=999 WHERE id=1700;
  IF private.krim_leg_dispatch_authorization_is_current(102,203,403,300) IS NOT FALSE THEN RAISE EXCEPTION 'custody accepted by wrong receiving partner must fail'; END IF;
  UPDATE public.krim_shipment_leg_custody_transfers SET receiving_organization_id=300 WHERE id=1700;
@@ -298,7 +304,7 @@ BEGIN
  UPDATE storage.objects SET metadata='{"mimetype":"application/pdf","size":"1024"}' WHERE name='300/00000000-0000-0000-0000/000000000001/proof.pdf';
  IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT FALSE THEN RAISE EXCEPTION 'missing evidence object must fail'; END IF;
  UPDATE storage.objects SET metadata='{"mimetype":"application/pdf","size":"1024"}' WHERE name='300/00000000-0000-0000-0000-000000000001/proof.pdf';
- RAISE NOTICE 'PASS: actual Staging function bodies; valid single-leg AIR and ROAD; valid multi-leg first leg and subsequent leg only after accepted custody; wrong custody receiver rejected; ROAD missing licence and required vehicle document rejected; missing service area; invalid evidence path; cancelled reservation; expired compliance; wrong identity tuples; endpoint-only coverage; warehouse picked/reserved state; MIME/size/object existence';
+ RAISE NOTICE 'PASS: actual Staging function bodies; valid single-leg AIR and ROAD; valid multi-leg first leg and subsequent leg only after accepted custody; wrong custody receiver rejected; revoked custody and cancelled assignment revalidation rejected; ROAD missing licence and required vehicle document rejected; missing service area; invalid evidence path; cancelled reservation; expired compliance; wrong identity tuples; endpoint-only coverage; warehouse picked/reserved state; MIME/size/object existence';
 END
 $test$;
 ROLLBACK;
