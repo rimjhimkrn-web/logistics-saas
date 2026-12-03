@@ -135,6 +135,16 @@ BEGIN
   SELECT count(*) INTO n FROM public.krim_driver_trip_events WHERE event_type='pickup';
   IF n<>1 THEN RAISE EXCEPTION 'FAIL: first pickup event should be recorded exactly once'; END IF;
 
+  PERFORM public.krim_driver_record_trip_event(
+    '00000000-0000-0000-0000-000000000301','in_transit','fixture transit'
+  );
+  SELECT count(*) INTO n FROM public.krim_driver_trip_events WHERE event_type='in_transit';
+  SELECT status INTO st FROM public.krim_driver_assignments
+   WHERE id='00000000-0000-0000-0000-000000000301';
+  IF n<>1 OR st<>'in_transit' THEN
+    RAISE EXCEPTION 'FAIL: authorized transit event should advance assignment exactly once';
+  END IF;
+
   UPDATE public.test_dispatch_authorization SET allowed=false
   WHERE shipment_id=100 AND leg_id=1000 AND partner_assignment_id=10 AND partner_org_id=500;
   BEGIN
