@@ -9,7 +9,7 @@ Disposition: **NO-GO for driver pickup/transit. No database changes made.**
 | Function | Environment | Definition MD5 | Length | Security | Owner | EXECUTE |
 |---|---|---|---:|---|---|---|
 | `private.krim_leg_dispatch_authorization_is_current(bigint,bigint,bigint,bigint)` | Production | `c7db4ab595ecb0f1100a7b94a8892617` | 2,908 | SECURITY DEFINER, STABLE, empty search_path | postgres | postgres only |
-| same | Staging | `[staging helper definition captured in read-only session]` | longer | SECURITY DEFINER, STABLE, empty search_path | postgres | postgres + service_role |
+| same | Staging | `924e95457628c02929718e44ba370c9d` | 6,963 | SECURITY DEFINER, STABLE, empty search_path | postgres | postgres + service_role |
 | `public.krim_driver_record_trip_event(uuid,text,text)` | Production | `05f98f8165c77a6e2dfa6c5db2d5631e` | 7,971 | SECURITY DEFINER, VOLATILE, empty search_path | postgres | postgres + service_role + authenticated |
 | same | Staging | `46266b5fd91f130e69273908b8106827` | 7,736 | SECURITY DEFINER, VOLATILE, empty search_path | postgres | postgres + service_role + authenticated |
 
