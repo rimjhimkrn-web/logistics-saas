@@ -82,8 +82,9 @@ FROM (VALUES
  ('00000000-0000-0000-0000-000000000102'::uuid,'00000000-0000-0000-0000-000000000002'::uuid)
 ) p(profile_id,user_id)
 CROSS JOIN (VALUES('licence_front'),('licence_back'),('identity_document')) d(doc);
+INSERT INTO public.test_dispatch_authorization VALUES(100,1000,10,500,true);
 
-DO $$
+DO $
 DECLARE ok boolean;
 BEGIN
  SELECT private.krim_driver_trip_event_authorization_is_current(
