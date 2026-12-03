@@ -179,3 +179,30 @@ ALTER TABLE "private"."krim_driver_invitations" ENABLE ROW LEVEL SECURITY;
 - Exact, complete sanitized schema/platform export and source hash manifest: still required.
 - Reproducible disposable capacity/custody RPC concurrency fixture: not yet built or run.
 - Production changes: none.
+
+
+## Follow-up verification: driver invitation RLS advisory adjudication — 2026-12-03
+
+The initial table-inspection advisory described `private.krim_driver_invitations` as exposed to `anon` and `authenticated` because RLS is disabled. A separate read-only PostgreSQL privilege audit was performed before considering any remediation.
+
+### Effective direct-access result
+
+- `relrowsecurity=false`, `relforcerowsecurity=false`.
+- The table ACL contains only the `postgres` owner grant; there are no direct table grants to `anon`, `authenticated`, or `service_role`.
+- Effective privilege checks confirm:
+  - `anon`: no `private` schema USAGE and no SELECT/INSERT/UPDATE/DELETE on the table.
+  - `authenticated`: schema USAGE exists, but no SELECT/INSERT/UPDATE/DELETE on the table.
+  - `service_role`: schema USAGE exists, but no SELECT/INSERT/UPDATE/DELETE on the table.
+- The `anon` role cannot execute the four invitation RPCs inspected.
+- Authenticated execution is granted only to the intended invitation RPC signatures: accept, create(bigint,text), list(bigint), and revoke. The legacy create(text) overload is service-role-only.
+- These RPCs are SECURITY DEFINER with an empty search_path and enforce authenticated identity, organization permission/eligibility, confirmed email, token validation, invitation state, and audit logging as applicable.
+
+### Adjudication
+
+**No direct table exposure was demonstrated by the effective privilege checks.** The earlier automated RLS-disabled advisory was overbroad for this private table: RLS is disabled, but direct client roles lack table privileges, and the anonymous role also lacks private-schema USAGE. The inspected client-facing path is through narrowly granted SECURITY DEFINER RPCs.
+
+Do not enable RLS solely to silence the advisory. Enabling it without a reviewed policy could break the RPCs' owner-context access depending on ownership/force-RLS configuration. No SQL remediation was applied. Retain this as a hardening review item: verify default privileges and future grants remain closed, inspect every SECURITY DEFINER caller when the function inventory is complete, and add an automated regression assertion for effective role privileges.
+
+### Scope and CI
+
+The latest documentation commit `2daaadd9e0dae2b76c1135ad49e366bc8f3b672e` subsequently completed all eight PR workflows successfully. This confirms the PR's automated checks for that commit; it does not certify Production runtime behavior or the still-pending full capacity/custody RPC concurrency fixture.
