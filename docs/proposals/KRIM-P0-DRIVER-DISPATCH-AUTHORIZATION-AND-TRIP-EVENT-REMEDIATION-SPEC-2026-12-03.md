@@ -91,7 +91,7 @@ A duplicate must not insert a second trip/tracking/partner event. If currentness
 | DTE-025 | Rollback during multi-table event write | No partial state/event changes |
 | DTE-026 | Reused idempotency key with changed payload | Reject |
 
-## 7. Migration and release gates
+| DTE-027 | Exact caller driver is verified; a different accepted driver on the same partner assignment cannot satisfy the check | Allow only if the exact driver is current |\n| DTE-028 | Another driver's verified profile/vehicle cannot authorize current driver's event | Deny |\n| DTE-029 | Dispatch authorization/readiness/partner exception callers remain compatible | No caller regression |\n\n## 7. Migration and release gates
 
 Before writing a migration:
 - Recover exact staging migration source if possible; a ledger name/version alone is not source proof.
