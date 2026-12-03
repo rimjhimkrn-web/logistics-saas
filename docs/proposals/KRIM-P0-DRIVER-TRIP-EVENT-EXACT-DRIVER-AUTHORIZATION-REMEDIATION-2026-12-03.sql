@@ -37,7 +37,7 @@ AS $function$
         ON vehicle.id=da.vehicle_id AND vehicle.organization_id=da.organization_id
       JOIN public.krim_vehicle_driver_bindings vb
         ON vb.driver_user_id=da.user_id AND vb.vehicle_id=da.vehicle_id
-       AND vb.organization_id=da.organization_id AND vb.status='active'
+       AND vb.organization_id=da.organization_id AND vb.driver_profile_id=dp.id AND vb.status='active'
       JOIN public.krim_organization_members member
         ON member.user_id=da.user_id AND member.organization_id=da.organization_id
        AND lower(member.role)='driver' AND lower(member.status)='active'
@@ -57,17 +57,17 @@ AS $function$
         AND vehicle.operational_status='active'
         AND EXISTS (
           SELECT 1 FROM public.krim_driver_verification_documents doc
-          WHERE doc.profile_id=dp.id AND doc.document_type='licence_front'
+          WHERE doc.profile_id=dp.id AND doc.user_id=dp.user_id AND doc.organization_id=dp.organization_id AND doc.document_type='licence_front'
             AND doc.review_status='accepted'
         )
         AND EXISTS (
           SELECT 1 FROM public.krim_driver_verification_documents doc
-          WHERE doc.profile_id=dp.id AND doc.document_type='licence_back'
+          WHERE doc.profile_id=dp.id AND doc.user_id=dp.user_id AND doc.organization_id=dp.organization_id AND doc.document_type='licence_back'
             AND doc.review_status='accepted'
         )
         AND EXISTS (
           SELECT 1 FROM public.krim_driver_verification_documents doc
-          WHERE doc.profile_id=dp.id AND doc.document_type='identity_document'
+          WHERE doc.profile_id=dp.id AND doc.user_id=dp.user_id AND doc.organization_id=dp.organization_id AND doc.document_type='identity_document'
             AND doc.review_status='accepted'
         )
         AND NOT EXISTS (
@@ -77,7 +77,7 @@ AS $function$
             AND req.is_required
             AND NOT EXISTS (
               SELECT 1 FROM public.krim_vehicle_documents vd
-              WHERE vd.vehicle_id=vehicle.id AND vd.document_type=req.document_type
+              WHERE vd.vehicle_id=vehicle.id AND vd.organization_id=vehicle.organization_id AND vd.document_type=req.document_type
                 AND vd.review_status='approved'
                 AND (vd.expires_at IS NULL OR vd.expires_at>=current_date)
             )
@@ -137,7 +137,7 @@ BEGIN
  END IF;
  SELECT tm.code INTO v_transport_mode FROM public.krim_transport_modes tm WHERE tm.id=v_leg.transport_mode_id;
  IF p_event_type IN ('pickup','in_transit') THEN
-  IF v_transport_mode<>'ROAD' THEN RAISE EXCEPTION USING errcode='55000',message='Driver pickup and transit events are restricted to ROAD legs'; END IF;
+  IF v_transport_mode IS DISTINCT FROM 'ROAD' THEN RAISE EXCEPTION USING errcode='55000',message='Driver pickup and transit events are restricted to ROAD legs'; END IF;
   IF NOT private.krim_driver_trip_event_authorization_is_current(
     v_shipment.id,v_leg.id,v_partner_assignment.id,v_assignment.organization_id,p_assignment_id,v_user
   ) THEN
