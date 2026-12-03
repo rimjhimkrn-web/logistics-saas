@@ -21,7 +21,7 @@ LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path TO ''
-AS $function$
+AS $function$;
   SELECT
     p_driver_user_id IS NOT NULL
     AND p_driver_assignment_id IS NOT NULL
@@ -95,7 +95,7 @@ CREATE OR REPLACE FUNCTION public.krim_driver_record_trip_event(p_assignment_id 
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO ''
-AS $function$
+AS $function$;
 DECLARE
  v_user uuid:=auth.uid();
  v_assignment public.krim_driver_assignments%ROWTYPE;
@@ -192,7 +192,7 @@ BEGIN
   v_user,pg_catalog.now());
  RETURN v_assignment;
 END;
-$function$
+$function$;
 
 
 -- Preserve the existing RPC execution contract explicitly; verify these grants
