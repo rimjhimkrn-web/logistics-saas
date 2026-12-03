@@ -142,3 +142,40 @@ No RPC-level concurrency fixture has been built or run. The fixture remains bloc
 - These checks validate the PR's existing driver/dispatch test scope and static checks. They do not run the capacity reservation or custody RPC integration races described in this document.
 - The current schema export workflow is manually dispatchable and encrypts a schema-only dump, but its reviewed configuration exports `public,private,krim_internal,graphql_public`; it does not export Supabase-managed `auth` or `storage` schemas. Therefore, even a fresh artifact from this workflow would not by itself reproduce the full auth/Storage environment required to certify the custody RPC. The fixture plan must explicitly document the platform dependencies and keep any local emulation claims separate from real Supabase Auth/Storage certification.
 - No workflow was manually dispatched and no production credentials were used in this step.
+
+
+## Read-only Production catalog recovery — 2026-12-03
+
+A read-only Supabase catalog inspection was performed against Production project `ebltviniygljwwseplph`. No application rows were selected, no DDL/grants/policies/functions were changed, and no migrations or deployments were run. The inspection used table metadata, `pg_get_functiondef`, trigger metadata and index metadata only.
+
+### Missing source definitions recovered from the live catalog
+
+The catalog confirms that the previously missing objects exist and exposes their current live definitions:
+
+- `public.krim_capacity_resources`, `public.krim_partner_capacity_availability`, `public.krim_network_lanes`, `public.krim_capacity_reservations`, `public.krim_capacity_leg_bindings`, `public.krim_capacity_reservation_events`, and `public.krim_capacity_leg_binding_events`.
+- `private.krim_guard_capacity_resource_overbooking()` and its live trigger `trg_krim_guard_capacity_resource_overbooking` on `public.krim_capacity_reservations`.
+- `private.krim_partner_capability_covers_shipment_leg(bigint,bigint)`, `private.krim_has_permission(uuid,bigint,text)`, and the live capacity/custody RPC definitions.
+- The live capacity trigger locks the matching resource and availability rows, checks resource ownership/approval/window/unit, and sums overlapping active reservations across every availability row attached to the resource. Expired holds are excluded. This confirms the shared-resource protection logic in the current live function body.
+- Live index metadata confirms both the global partial unique reservation idempotency index and the leg-binding uniqueness/idempotency indexes. It also shows a second organization-scoped reservation idempotency index; fixture construction must preserve all live indexes, not just the one introduced by the reviewed migration.
+- Custody create/response definitions and the custody transfer/event table metadata are available from the live catalog. The create RPC validates uploader-owned objects in `storage.objects`; this remains a Supabase Storage integration dependency, not merely a PostgreSQL table dependency.
+
+This closes the earlier *discovery* gap for these objects, but does not yet make a complete replayable baseline: the exact full catalog DDL, all transitive helper functions, grants, policies, bucket configuration and platform behavior still need a sanitized, hash-pinned export and review. The repository migration ledger remains divergent. Do not turn live catalog snippets into a hand-built approximation or replay them into any live environment.
+
+### Separate critical Production security advisory surfaced during the same read-only inspection
+
+Supabase's table inspection returned a **critical RLS-disabled advisory** for `private.krim_driver_invitations`. The tool reports this table as exposed to the `anon` and `authenticated` roles through client libraries because RLS is disabled. This is separate from the capacity/custody fixture blocker and needs an owner-led security review.
+
+The tool-provided minimal RLS enablement statement is:
+
+```sql
+ALTER TABLE "private"."krim_driver_invitations" ENABLE ROW LEVEL SECURITY;
+```
+
+**Do not run this statement blindly.** Enabling RLS without appropriate policies can break legitimate driver-invitation workflows. First review effective grants, all callers and intended service-role-only access, then design least-privilege policies. No remediation was applied in this audit.
+
+### Current status
+
+- Read-only live catalog discovery: completed for the objects above.
+- Exact, complete sanitized schema/platform export and source hash manifest: still required.
+- Reproducible disposable capacity/custody RPC concurrency fixture: not yet built or run.
+- Production changes: none.
