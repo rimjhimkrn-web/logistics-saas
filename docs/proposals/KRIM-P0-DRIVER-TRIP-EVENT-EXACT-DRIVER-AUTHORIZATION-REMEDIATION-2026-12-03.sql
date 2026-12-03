@@ -50,7 +50,7 @@ AS $function$
         AND da.status IN ('accepted','pickup_complete','in_transit','exception')
         AND da.accepted_by=da.user_id
         AND da.accepted_at IS NOT NULL
-        AND dp.verification_status IN ('verified','approved')
+        AND dp.verification_status='verified'
         AND nullif(btrim(dp.licence_number),'') IS NOT NULL
         AND dp.licence_expiry_date>current_date
         AND vehicle.verification_status='verified'
