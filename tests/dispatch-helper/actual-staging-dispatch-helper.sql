@@ -180,9 +180,47 @@ INSERT INTO public.krim_warehouse_shipment_allocations VALUES (1300,300,1200,100
 INSERT INTO public.krim_warehouse_evidence VALUES (1400,1100,300,1200,'dispatch_proof','krim-warehouse-evidence','300/00000000-0000-0000-0000-000000000001/proof.pdf','00000000-0000-0000-0000-000000000001');
 INSERT INTO storage.objects VALUES ('krim-warehouse-evidence','300/00000000-0000-0000-0000-000000000001/proof.pdf','00000000-0000-0000-0000-000000000001','{"mimetype":"application/pdf","size":"1024"}');
 
+-- ROAD positive-path fixture: exact shipment/leg/partner assignment, active driver membership,
+-- verified profile and licence documents, active vehicle binding and required vehicle documents.
+INSERT INTO public.krim_transport_modes VALUES (3,'ROAD',true);
+INSERT INTO public.krim_shipments VALUES (101,10,11,'ROAD',500);
+INSERT INTO public.krim_shipment_legs VALUES (201,101,'assigned',1,NULL,10,11,3);
+INSERT INTO public.krim_shipment_partner_assignments VALUES (401,101,201,300,'accepted');
+INSERT INTO public.krim_capacity_reservations VALUES (501,101,201,300,'confirmed');
+INSERT INTO public.krim_capacity_leg_bindings VALUES (601,101,201,'confirmed',501);
+INSERT INTO public.krim_shipment_leg_dispatch_authorizations VALUES (701,101,201,401,300,601,501,'authorized');
+INSERT INTO public.krim_partner_capabilities VALUES
+ (902,300,3,1,true,'verified',now()-interval '1 day',now()+interval '30 days',1000,NULL,'freight'),
+ (903,300,3,1,true,'verified',now()-interval '1 day',now()+interval '30 days',1000,NULL,'freight');
+INSERT INTO public.krim_partner_service_areas VALUES
+ (1001,300,1,'active','{"workflow_status":"approved"}',3,now()-interval '1 day',now()+interval '30 days','country',NULL,NULL,'freight');
+INSERT INTO public.krim_warehouse_tasks VALUES (1101,'dispatch_handover','completed',300,101,201,1201);
+INSERT INTO public.krim_warehouse_shipment_allocations VALUES (1302,300,1201,101,201,'picked');
+INSERT INTO public.krim_warehouse_evidence VALUES (1401,1101,300,1201,'dispatch_proof','krim-warehouse-evidence','300/00000000-0000-0000-0000-000000000002/road-proof.pdf','00000000-0000-0000-0000-000000000002');
+INSERT INTO storage.objects VALUES ('krim-warehouse-evidence','300/00000000-0000-0000-0000-000000000002/road-proof.pdf','00000000-0000-0000-0000-000000000002','{"mimetype":"application/pdf","size":"2048"}');
+INSERT INTO public.krim_driver_assignments VALUES
+ (1500,401,101,201,300,'00000000-0000-0000-0000-000000000002',1502,'accepted','00000000-0000-0000-0000-000000000002',now());
+INSERT INTO public.krim_driver_profiles VALUES
+ (1501,'00000000-0000-0000-0000-000000000002',300,'verified','TL-DRIVER-001',current_date+30);
+INSERT INTO public.krim_vehicles VALUES (1502,300,'verified','active','TL','van');
+INSERT INTO public.krim_vehicle_driver_bindings VALUES ('00000000-0000-0000-0000-000000000002',1502,300,'active');
+INSERT INTO public.krim_organization_members VALUES ('00000000-0000-0000-0000-000000000002',300,'driver','active');
+INSERT INTO public.krim_driver_verification_documents VALUES
+ (1501,'licence_front','accepted'),(1501,'licence_back','accepted'),(1501,'identity_document','accepted');
+INSERT INTO public.krim_vehicle_document_requirements VALUES ('TL','van',true,'registration');
+INSERT INTO public.krim_vehicle_documents VALUES (1502,'registration','approved',current_date+30);
+
 DO $test$
 BEGIN
  IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT TRUE THEN RAISE EXCEPTION 'positive single-leg AIR authorization should pass'; END IF;
+ IF private.krim_leg_dispatch_authorization_is_current(101,201,401,300) IS NOT TRUE THEN RAISE EXCEPTION 'valid ROAD dispatch with verified assigned driver and vehicle should pass'; END IF;
+ DELETE FROM public.krim_driver_verification_documents WHERE profile_id=1501 AND document_type='licence_back';
+ IF private.krim_leg_dispatch_authorization_is_current(101,201,401,300) IS NOT FALSE THEN RAISE EXCEPTION 'ROAD dispatch without accepted licence back must fail'; END IF;
+ INSERT INTO public.krim_driver_verification_documents VALUES (1501,'licence_back','accepted');
+ DELETE FROM public.krim_vehicle_documents WHERE vehicle_id=1502 AND document_type='registration';
+ IF private.krim_leg_dispatch_authorization_is_current(101,201,401,300) IS NOT FALSE THEN RAISE EXCEPTION 'ROAD dispatch without required approved vehicle document must fail'; END IF;
+ INSERT INTO public.krim_vehicle_documents VALUES (1502,'registration','approved',current_date+30);
+
  UPDATE public.krim_partner_service_areas SET status='inactive' WHERE id=1000;
  IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT FALSE THEN RAISE EXCEPTION 'missing service-area coverage should fail'; END IF;
  UPDATE public.krim_partner_service_areas SET status='active' WHERE id=1000;
@@ -218,7 +256,7 @@ BEGIN
  UPDATE storage.objects SET metadata='{"mimetype":"application/pdf","size":"1024"}' WHERE name='300/00000000-0000-0000-0000/000000000001/proof.pdf';
  IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT FALSE THEN RAISE EXCEPTION 'missing evidence object must fail'; END IF;
  UPDATE storage.objects SET metadata='{"mimetype":"application/pdf","size":"1024"}' WHERE name='300/00000000-0000-0000-0000-000000000001/proof.pdf';
- RAISE NOTICE 'PASS: actual Staging function bodies; valid single-leg; missing service area; invalid evidence path; cancelled reservation; expired compliance; wrong identity tuples; endpoint-only coverage; warehouse picked/reserved state; MIME/size/object existence';
+ RAISE NOTICE 'PASS: actual Staging function bodies; valid single-leg AIR and ROAD; ROAD missing licence and required vehicle document rejected; missing service area; invalid evidence path; cancelled reservation; expired compliance; wrong identity tuples; endpoint-only coverage; warehouse picked/reserved state; MIME/size/object existence';
 END
 $test$;
 ROLLBACK;
