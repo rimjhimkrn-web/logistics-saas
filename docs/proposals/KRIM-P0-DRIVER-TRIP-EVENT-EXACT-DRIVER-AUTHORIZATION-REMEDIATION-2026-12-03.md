@@ -1,0 +1,46 @@
+# KRIM P0 — Reconstructed driver trip-event authorization SQL proposal
+
+Date: 2026-12-03  
+Status: **PROPOSAL ONLY — NOT EXECUTED**
+
+## Scope
+
+A paired remediation proposal was prepared for the driver trip-event RPC and a new private exact-driver authorization helper. The existing shared four-argument dispatch helper is intentionally unchanged because it is called by dispatch authorization, trip-event recording, operations readiness, and partner exception resolution.
+
+## Changes proposed
+
+1. Add `private.krim_driver_trip_event_authorization_is_current(..., p_driver_assignment_id, p_driver_user_id)`.
+2. The new helper first requires the existing generic exact-leg dispatch authorization helper to pass.
+3. It then independently verifies the exact driver assignment ID and user ID against partner assignment, shipment, leg and organization.
+4. It checks active driver membership, accepted assignment, verified driver, current licence, accepted front/back/identity documents, verified active vehicle, active driver-vehicle binding, and required current vehicle documents.
+5. The trip-event RPC calls the new helper for every ROAD pickup and transit event.
+6. Early idempotent returns are moved until after current assignment, shipment, leg, partner assignment and exact-driver authorization checks.
+7. Exception reporting remains outside the dispatch authorization gate; delivery remains prohibited and POD-only.
+
+## Caller compatibility
+
+The existing generic helper remains unchanged. Existing callers in dispatch authorization, operations readiness, and partner exception resolution retain their current signature and behavior.
+
+## Important limitations
+
+- This is reconstructed from current Staging function definitions, not recovered original migration SQL.
+- The SQL proposal preserves the existing public RPC body except for the helper call and idempotency ordering, but still requires full SQL diff review.
+- It assumes the listed driver/vehicle document schema remains unchanged. Verify all columns and enum/status values in both environments before deployment.
+- It does not resolve the separate Production dispatch-authorization composite-FK gap.
+- It has not been executed against a complete disposable KRIM schema. Existing PostgreSQL fixture covers only the separate driver-assignment composite-FK schema contract.
+- Static/synthetic tests cannot certify live JWT/RLS, SQL concurrency, or production authorization.
+
+## Required next validation
+
+1. Build a disposable schema with the actual required table definitions and helper dependencies, not simplified guessed columns.
+2. Apply this paired SQL proposal there.
+3. Add SQL/JWT tests proving another driver's verified profile cannot authorize this driver's event.
+4. Test stale retries after authorization revocation; they must fail instead of returning success.
+5. Test exception reporting while dispatch is stale and ensure it remains available to the assigned driver.
+6. Test concurrent duplicate pickup/transit and ensure only one event is written.
+7. Verify function owner, SECURITY DEFINER, search_path, volatility, and exact grants.
+8. Review the generated function diff line by line before any staging deployment.
+
+## Release decision
+
+**NO-GO.** This is not a migration and has not been deployed. No live database objects, permissions, rows or workflows were changed.
