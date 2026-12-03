@@ -272,3 +272,35 @@ This ledger result is consistent with substantial migration-history divergence, 
 4. The next safe investigation is a read-only mapping of all migration versions that touch these three functions, compared with each environment's ledger, followed by function-definition fingerprint checkpoints after each candidate migration. No migration replay is authorized by this investigation.
 
 No SQL writes, migrations, deployments, or merges were performed.
+
+
+## Expanded capacity/custody migration-chain review — 2026-12-03
+
+The investigation was expanded from six versions to the full set of repository migrations whose filenames relate to capacity, capability, permission, custody, reservation, route lanes, and assignment.
+
+### Ledger findings
+
+- Production records a subset of these relevant migrations, including the initial capacity registration/review chain, reservation base and authorization guards, active-membership permission guard, and the two custody-transfer migrations.
+- Production does not record a number of later repository migrations that materially alter capacity reservation behavior, including the overlapping-trip-window rewrite, resource-locking rewrite, global reservation idempotency index, and exact-leg / exact-route-lane migrations.
+- Staging returned no matching versions for the targeted related-migration set.
+- This is stronger evidence of environment migration-ledger divergence than the initial six-version sample. It still does not establish that the repository's current migration sequence is safe to replay or that all live function bodies originated from these files.
+
+### Source-chain review observations
+
+1. The repository's `20261115173000_reserve_future_capacity_by_overlapping_trip_window.sql` dynamically rewrites both the overbooking trigger and capacity reservation RPC. It assumes exact prior function text and aborts if expected fragments are absent.
+2. `20261115173500_lock_resource_during_capacity_selection.sql` dynamically changes candidate row locking from availability-only to resource-plus-availability (`FOR UPDATE OF r, a SKIP LOCKED`). It is a concurrency correctness dependency, not merely a performance tweak.
+3. `20261115160000_enforce_global_capacity_reservation_idempotency.sql` adds a global partial unique idempotency index. The RPC's global idempotency lookup and this index must be validated together.
+4. The custody create RPC locks both legs and uses a transaction advisory lock for its releasing-organization/idempotency-key scope. It also checks Storage object ownership and metadata, so an ordinary PostgreSQL-only test without the actual Storage semantics cannot certify it.
+5. The custody create/response RPCs validate receiving assignment and confirmed capacity through `EXISTS` checks. Those checks do not themselves lock the assignment, binding, and reservation rows. A cancellation/release race is a test hypothesis requiring exact multi-session reproduction; it is not yet a confirmed defect.
+6. The custody response RPC locks the transfer and receiving leg, but does not explicitly lock the prerequisite assignment, capacity binding, or reservation rows during its final validity check. Test the response-vs-assignment-terminal and response-vs-capacity-release interleavings against exact triggers and definitions before making a finding.
+
+### Current test gate
+
+Capacity/custody RPC-level concurrency testing remains blocked. A trustworthy fixture still needs:
+- Exact schema/constraint/index/trigger definitions and all referenced helper functions.
+- The exact live Production and Staging function definitions, attributable to a hash-pinned migration chain or owner-approved baseline.
+- Supabase Auth identity context and Storage bucket/object ownership behavior for custody.
+- Correct per-environment grants, RLS policies, default privileges, and trigger execution context.
+- Separate tests against each environment's actual definitions; no cross-environment substitution.
+
+No database writes, migrations, deployment, or merge were performed.
