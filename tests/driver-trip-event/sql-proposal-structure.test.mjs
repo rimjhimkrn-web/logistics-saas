@@ -33,11 +33,12 @@ test('helper checks current driver, licence, identity evidence and vehicle', () 
     /document_type='licence_front'/,
     /document_type='licence_back'/,
     /document_type='identity_document'/,
-    /doc\.user_id=dp\\.user_id/,
-    /doc\.organization_id=dp\\.organization_id/,
-    /vd\.organization_id=vehicle\\.organization_id/,
+    /doc\.user_id=dp\.user_id/,
+    /doc\.organization_id=dp\.organization_id/,
+    /vd\.organization_id=vehicle\.organization_id/,
     /vehicle\.verification_status='verified'/,
     /vehicle\.operational_status='active'/,
+    /vb\.driver_profile_id=dp\.id/,
     /vb\.status='active'/,
     /req\.is_required/
   ]) assert.match(helper, pattern);
