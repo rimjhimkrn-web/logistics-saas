@@ -64,6 +64,18 @@ At commit `b1b661a2c146e090f51a4bbb1835baab407ef9d8`, the actual dispatch-helper
 
 All eight workflows associated with the commit's push completed successfully: actual dispatch helper, exact-driver SQL fixture, driver assignment identity fixture, staging isolation contract, trip-event contract harness, trip-event SQL proposal structure, static link audit and driver HTML dependency audit. The actual-helper PASS log confirms the expanded boundary assertions executed. No live Supabase writes or deployments occurred.
 
+## Capacity and route-reference revalidation expansion — 2026-12-03
+
+At commit `b05c2853a11546e22117c833af0f2aeea15aed63`, all eight push-triggered PR workflows completed successfully. The actual dispatch-helper disposable PostgreSQL workflow run `47123968566` passed and its log confirmed the additional assertions:
+- A released capacity binding blocks dispatch revalidation.
+- A reservation owned by another organization blocks dispatch.
+- A capacity binding linked to a different reservation blocks dispatch.
+- A reservation reassigned to another shipment leg blocks dispatch.
+- Null or zero shipment weight is rejected by capability validation.
+- Inactive transport mode, destination location or route country is rejected.
+
+These are sequential state-change checks inside one disposable PostgreSQL transaction. They do not simulate concurrent sessions, prove race-free locking, or certify production/Staging database behavior. No live Supabase writes or deployments occurred.
+
 ## Important fidelity and scope limits
 - The fixture is a minimal-schema executable port of the live Staging SQL predicates, not a byte-for-byte installation of the full production schema/function environment. Formatting and schema scaffolding differ; this workflow does not assert identical function-definition hashes.
 - Positive paths now include single-leg AIR and ROAD. ROAD eligibility has a passing disposable fixture with exact assigned driver, accepted licence documents, active vehicle binding and required approved vehicle document. Multi-leg plan and subsequent-leg custody tests passed in disposable PostgreSQL: first leg authorized; second leg denied without custody; second leg allowed after accepted custody; wrong receiving partner rejected. Full concurrency/revocation races remain untested.
@@ -85,7 +97,7 @@ At the tested commit, all eight returned PR workflow runs completed successfully
 
 ## Next required tests
 1. Add additional revocation/revalidation assertions for accepted custody and partner assignment state.
-2. Add negative tests for malformed capability metadata and market/location mismatches; test concurrent capacity/custody revalidation.
+2. Add true multi-session concurrency tests for competing capacity claims and custody revocation/acceptance; document required locking/atomicity semantics before proposing any runtime change.
 3. Build true concurrent transaction/race tests for capacity binding, reservation, partner assignment, compliance, service area, handover and custody.
 4. Keep exact-driver trip-event wrapper testing separate and then combine it with the actual helper in the same disposable environment.
 5. Perform separate live JWT/RLS certification only in a controlled non-production test environment.
