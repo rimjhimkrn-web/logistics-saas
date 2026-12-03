@@ -301,6 +301,7 @@ BEGIN
  UPDATE public.krim_partner_service_areas SET coverage_type='market',market_id=77,location_id=NULL WHERE id=1000;
  IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT FALSE THEN RAISE EXCEPTION 'inactive market must block partner coverage'; END IF;
  UPDATE public.krim_markets SET is_active=true,status='active' WHERE id=77;
+ RAISE NOTICE 'MARKET DEBUG: origin %, destination %, capability %', private.krim_partner_has_active_service_area_for_location(300,10,2), private.krim_partner_has_active_service_area_for_location(300,11,2), private.krim_partner_capability_covers_shipment_leg(300,200);
  IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT TRUE THEN RAISE EXCEPTION 'active market coverage should authorize both route endpoints'; END IF;
  UPDATE public.krim_partner_service_areas SET coverage_type='country',market_id=NULL,location_id=NULL WHERE id=1000;
  UPDATE public.krim_locations SET market_id=NULL WHERE id IN (10,11);
