@@ -54,3 +54,29 @@ For each race, capture both session exit codes, returned identifiers/statuses, a
 ## Current result
 
 The lock-primitive contract passed, and the separate exact-driver SQL fixture's pickup/revocation race passed. The actual capacity reservation and custody RPC concurrency scenarios above remain **not yet tested**. No claim of end-to-end capacity/custody race safety is made.
+
+## Source migration chain reviewed — 2026-12-03
+
+The repository branch was inspected directly. The following exact source files and blob SHAs were identified for the RPC evolution (the SHA is the Git blob SHA at the reviewed branch):
+
+| Migration | Blob SHA | Purpose |
+|---|---|---|
+| `20261104102236_partner_assignment_capacity_reservation.sql` | `b2cb1dd611fb3976aca9dcb99931b40cf8fbd621` | Initial capacity reservation RPC and assignment-terminal release trigger. |
+| `20261104102345_capacity_reservation_authorization_and_idempotency_guards.sql` | `623a98eb6bb664b7886351f9bd150ff4e1b46aed` | Hardens partner eligibility, assignment authorization and idempotent reuse. |
+| `20261104102714_capacity_reservation_lifecycle_release_guards.sql` | reviewed | Active-binding reuse guard and shipment-terminal release trigger. |
+| `20261115141945_leg_to_leg_custody_transfer_and_acceptance_gate.sql` | `b477f954d95c604686a6270c266cdc7fea9dbfbb` | Creates custody transfer/event tables, create/response RPCs and next-leg custody trigger. |
+| `20261115151811_correct_custody_transfer_response_audit_fields.sql` | `e22afb75c7ec456185ae8d858dd2dc5c8b680186` | Final response RPC audit fields (`responded_by`, `responded_at`). |
+| `20261115160000_enforce_global_capacity_reservation_idempotency.sql` | `5005b59e1e36403b636523f597003c57977b244f` | Global partial unique idempotency index. |
+| `20261115173000_reserve_future_capacity_by_overlapping_trip_window.sql` | `2eb0b032c6c2a93ecb3b5c467f3f76208a61bc6c` | Rewrites capacity overbooking trigger and reservation window accounting. |
+| `20261115173500_lock_resource_during_capacity_selection.sql` | `8d4933e4c4511533c81bbec8697873f303b7aac3` | Changes candidate locking to lock both resource and availability rows with `SKIP LOCKED`. |
+| `20261116003500_use_exact_leg_capability_for_capacity_reservation.sql` | `7afde7fe4e582a64158fea46e0efe18eeae21525` | Switches capability check from shipment-wide to exact leg. |
+| `20261116015000_require_exact_route_lane_for_capacity_reservation.sql` | `3d1c7a9511e2635702d161e8f049c18f5314dfee` | Requires active exact origin/destination/mode network lane and resource mode match. |
+
+### Dependency closure is not yet complete — fixture must not be built from guesses
+
+The latest reservation RPC is not self-contained. It calls `auth.uid()`, `private.krim_has_permission`, and `private.krim_partner_capability_covers_shipment_leg`; it reads and locks the assignment, organization, shipment, leg, capacity resource, availability, reservation and binding rows; it writes reservation/binding event rows and audit events; and it relies on a capacity-resource overbooking trigger. The future-window migration obtains the trigger definition dynamically by exact regprocedure name and performs guarded text replacements. Therefore the trigger function's exact source definition and its creating migration are mandatory inputs, not optional fixture stubs.
+
+The custody RPC additionally calls `private.krim_has_permission`, reads shipment cargo and `storage.objects`, and writes custody transfer/event rows. Its table DDL is included in the custody migration, but the referenced shipment/leg/plan/assignment/capacity/cargo tables and auth/storage platform objects must be represented with the exact columns and types used by the function bodies.
+
+**Stop condition:** the current repository inspection has not yet established a complete, hash-pinned DDL and function dependency closure for the capacity trigger, exact-leg capability helper, network lane schema, all audit/event triggers, and auth/permission primitives. No disposable RPC integration test is claimed or added in this step. Do not use always-true business-rule stubs or manually approximate missing columns. Continue source discovery until every referenced function, trigger and column has a reviewed source; otherwise report the exact unresolved dependency and keep the fixture blocked.
+
