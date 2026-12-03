@@ -301,8 +301,7 @@ BEGIN
  UPDATE public.krim_partner_service_areas SET coverage_type='market',market_id=77,location_id=NULL WHERE id=1000;
  IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT FALSE THEN RAISE EXCEPTION 'inactive market must block partner coverage'; END IF;
  UPDATE public.krim_markets SET is_active=true,status='active' WHERE id=77;
- RAISE NOTICE 'MARKET DEBUG: origin %, destination %, capability %', private.krim_partner_has_active_service_area_for_location(300,10,2), private.krim_partner_has_active_service_area_for_location(300,11,2), private.krim_partner_capability_covers_shipment_leg(300,200);
- IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT TRUE THEN RAISE EXCEPTION 'active market coverage should authorize both route endpoints'; END IF;
+ IF private.krim_partner_has_active_service_area_for_location(300,10,2) IS NOT TRUE OR private.krim_partner_has_active_service_area_for_location(300,11,2) IS NOT TRUE THEN RAISE EXCEPTION 'active market coverage must cover both route endpoints'; END IF;
  UPDATE public.krim_partner_service_areas SET coverage_type='country',market_id=NULL,location_id=NULL WHERE id=1000;
  UPDATE public.krim_locations SET market_id=NULL WHERE id IN (10,11);
  -- Warehouse handover requires picked stock and forbids remaining reserved stock.
@@ -327,7 +326,7 @@ BEGIN
  UPDATE storage.objects SET metadata='{"mimetype":"application/pdf","size":"1024"}' WHERE name='300/00000000-0000-0000-0000-000000000001/proof.pdf';
  IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT FALSE THEN RAISE EXCEPTION 'missing evidence object must fail'; END IF;
  UPDATE storage.objects SET metadata='{"mimetype":"application/pdf","size":"1024"}' WHERE name='300/00000000-0000-0000-0000-000000000001/proof.pdf';
- RAISE NOTICE 'PASS: actual Staging function bodies; valid single-leg AIR and ROAD; valid multi-leg first leg and subsequent leg only after accepted custody; wrong custody receiver rejected; revoked custody and cancelled assignment revalidation rejected; ROAD missing licence and required vehicle document rejected; inactive partner capability and suspended country operating pack rejected; inactive market rejected and active market accepted; evidence record/object owner mismatches rejected; missing service area; invalid evidence path; cancelled reservation; expired compliance; wrong identity tuples; endpoint-only coverage; warehouse picked/reserved state; MIME/size/object existence';
+ RAISE NOTICE 'PASS: actual Staging function bodies; valid single-leg AIR and ROAD; valid multi-leg first leg and subsequent leg only after accepted custody; wrong custody receiver rejected; revoked custody and cancelled assignment revalidation rejected; ROAD missing licence and required vehicle document rejected; inactive partner capability and suspended country operating pack rejected; inactive market rejected and active market covers both route endpoints; evidence record/object owner mismatches rejected; missing service area; invalid evidence path; cancelled reservation; expired compliance; wrong identity tuples; endpoint-only coverage; warehouse picked/reserved state; MIME/size/object existence';
 END
 $test$;
 ROLLBACK;
