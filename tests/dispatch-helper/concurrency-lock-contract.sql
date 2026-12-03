@@ -11,61 +11,68 @@ INSERT INTO public.krim_fixture_capacity_resources VALUES (1, 10);
 SELECT dblink_connect('krim_lock_a', 'dbname=' || current_database());
 SELECT dblink_connect('krim_lock_b', 'dbname=' || current_database());
 
--- Capacity candidate locking contract: session A owns the resource row;
--- session B's FOR UPDATE ... SKIP LOCKED must not select that same resource.
-SELECT dblink_exec('krim_lock_a', 'BEGIN');
-SELECT * FROM dblink('krim_lock_a',
-  'SELECT id FROM public.krim_fixture_capacity_resources WHERE id=1 FOR UPDATE'
-) AS locked_resource(id bigint);
+DO $test$
+DECLARE
+  v_locked_id bigint;
+  v_count integer;
+  v_acquired boolean;
+  v_unlocked boolean;
+BEGIN
+  -- Session A locks the candidate resource and holds the transaction open.
+  PERFORM dblink_exec('krim_lock_a', 'BEGIN');
+  SELECT id INTO v_locked_id
+  FROM dblink('krim_lock_a',
+    'SELECT id FROM public.krim_fixture_capacity_resources WHERE id=1 FOR UPDATE'
+  ) AS locked_resource(id bigint);
+  IF v_locked_id IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'Session A failed to lock the expected resource';
+  END IF;
 
-SELECT count(*) AS skipped_locked_rows
-FROM dblink('krim_lock_b',
-  'SELECT id FROM public.krim_fixture_capacity_resources WHERE id=1 FOR UPDATE SKIP LOCKED'
-) AS candidate(id bigint)
-\gset
-\if :skipped_locked_rows
-  \echo 'FAIL: competing session selected a resource already locked by session A'
-  \quit 1
-\endif
-SELECT dblink_exec('krim_lock_a', 'ROLLBACK');
+  -- Session B must skip the row rather than select a resource being claimed.
+  SELECT count(*) INTO v_count
+  FROM dblink('krim_lock_b',
+    'SELECT id FROM public.krim_fixture_capacity_resources WHERE id=1 FOR UPDATE SKIP LOCKED'
+  ) AS candidate(id bigint);
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'Competing session selected a resource already locked by session A';
+  END IF;
+  PERFORM dblink_exec('krim_lock_a', 'ROLLBACK');
 
-SELECT count(*) AS available_after_release
-FROM dblink('krim_lock_b',
-  'SELECT id FROM public.krim_fixture_capacity_resources WHERE id=1 FOR UPDATE SKIP LOCKED'
-) AS candidate(id bigint)
-\gset
-\if :available_after_release != 1
-  \echo 'FAIL: resource was not selectable after lock release'
-  \quit 1
-\endif
+  SELECT count(*) INTO v_count
+  FROM dblink('krim_lock_b',
+    'SELECT id FROM public.krim_fixture_capacity_resources WHERE id=1 FOR UPDATE SKIP LOCKED'
+  ) AS candidate(id bigint);
+  IF v_count <> 1 THEN
+    RAISE EXCEPTION 'Resource was not selectable after session A released its lock';
+  END IF;
 
--- Custody idempotency serialization contract: the same advisory transaction
--- lock key cannot be acquired by a second session until the first commits.
-SELECT dblink_exec('krim_lock_a', 'BEGIN');
-SELECT dblink_exec('krim_lock_a',
-  'DO $lock$ BEGIN PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(''krim_custody:300:repeat-key'',0)); END $lock$'
-);
-SELECT acquired AS second_session_acquired_while_held
-FROM dblink('krim_lock_b',
-  'SELECT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(''krim_custody:300:repeat-key'',0))'
-) AS lock_probe(acquired boolean)
-\gset
-\if :second_session_acquired_while_held
-  \echo 'FAIL: second session acquired custody idempotency lock while first held it'
-  \quit 1
-\endif
-SELECT dblink_exec('krim_lock_a', 'COMMIT');
+  -- Custody idempotency lock: session B cannot acquire the same key until A commits.
+  PERFORM dblink_exec('krim_lock_a', 'BEGIN');
+  PERFORM dblink_exec('krim_lock_a',
+    'DO $lock$ BEGIN PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(''krim_custody:300:repeat-key'',0)); END $lock$'
+  );
+  SELECT acquired INTO v_acquired
+  FROM dblink('krim_lock_b',
+    'SELECT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(''krim_custody:300:repeat-key'',0))'
+  ) AS lock_probe(acquired boolean);
+  IF v_acquired IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Second session acquired custody idempotency lock while first session held it';
+  END IF;
+  PERFORM dblink_exec('krim_lock_a', 'COMMIT');
 
-SELECT acquired AS second_session_acquired_after_release
-FROM dblink('krim_lock_b',
-  'SELECT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(''krim_custody:300:repeat-key'',0))'
-) AS lock_probe(acquired boolean)
-\gset
-\if :second_session_acquired_after_release != t
-  \echo 'FAIL: custody advisory lock remained unavailable after first transaction committed'
-  \quit 1
-\endif
-SELECT dblink_exec('krim_lock_b', 'SELECT pg_catalog.pg_advisory_unlock(pg_catalog.hashtextextended(''krim_custody:300:repeat-key'',0))');
+  SELECT acquired INTO v_acquired
+  FROM dblink('krim_lock_b',
+    'SELECT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(''krim_custody:300:repeat-key'',0))'
+  ) AS lock_probe(acquired boolean);
+  IF v_acquired IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Custody advisory lock remained unavailable after first transaction committed';
+  END IF;
+  SELECT unlocked INTO v_unlocked
+  FROM dblink('krim_lock_b',
+    'SELECT pg_catalog.pg_advisory_unlock(pg_catalog.hashtextextended(''krim_custody:300:repeat-key'',0))'
+  ) AS unlock_result(unlocked boolean);
+END
+$test$;
 
 SELECT dblink_disconnect('krim_lock_a');
 SELECT dblink_disconnect('krim_lock_b');
