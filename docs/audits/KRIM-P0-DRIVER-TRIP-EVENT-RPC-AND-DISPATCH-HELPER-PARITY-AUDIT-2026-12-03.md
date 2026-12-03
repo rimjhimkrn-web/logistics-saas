@@ -84,3 +84,22 @@ The current 30-test Node harness is a synthetic contract model and is not execut
 ## Decision
 
 **NO-GO for driver pickup/transit production operations.** No Production or Staging function, grant, constraint, RLS policy or row was modified. The current work is a read-only audit and implementation contract, not a deployment.
+
+## 7. Caller inventory and exact-driver binding refinement
+
+A separate catalog source scan found helper call sites in:
+
+- `public.krim_authorize_leg_dispatch(bigint,text)` — Production and Staging.
+- `public.krim_driver_record_trip_event(uuid,text,text)` — Production and Staging.
+- `public.krim_operations_dispatch_readiness()` — Production and Staging.
+- `public.krim_partner_resolve_driver_exception(uuid,text)` — Staging only.
+
+This means changing the existing helper signature is not a safe isolated edit. In particular, Staging's partner-exception resolution and readiness RPCs call the four-argument helper. Any helper signature change must include an explicit caller-by-caller migration and compatibility plan.
+
+A further exact-driver issue was identified in the Staging helper's ROAD eligibility subquery: it searches for an accepted driver assignment matching the partner assignment, shipment, leg and organization, but does not bind that row to the exact `p_assignment_id` and authenticated `v_user` currently being processed by `krim_driver_record_trip_event`. The public RPC does bind its selected assignment to `auth.uid()`, but the helper's ROAD evidence check can be satisfied by another accepted driver assignment for the same partner assignment. The RPC therefore needs an additional exact-assignment driver/vehicle eligibility check, or a new private helper with explicit driver-assignment ID and user ID arguments. Do not silently change the existing shared helper signature until all callers are reconciled.
+
+Required added tests:
+- exact driver assignment is verified, not merely another accepted assignment on the same partner assignment;
+- another driver's verified profile/vehicle cannot satisfy the current driver's pickup/transit eligibility;
+- partner dispatch authorization and operational readiness remain callable with unchanged contracts;
+- partner exception resolution still restores progress only when the original driver's exact eligibility and dispatch currentness are restored.
