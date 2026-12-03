@@ -28,7 +28,7 @@ test('helper checks current driver, licence, identity evidence and vehicle', () 
   for (const pattern of [
     /lower\(member\.role\)='driver'/,
     /lower\(member\.status\)='active'/,
-    /dp\.verification_status IN \('verified','approved'\)/,
+    /dp\.verification_status='verified'/,
     /dp\.licence_expiry_date>current_date/,
     /document_type='licence_front'/,
     /document_type='licence_back'/,
