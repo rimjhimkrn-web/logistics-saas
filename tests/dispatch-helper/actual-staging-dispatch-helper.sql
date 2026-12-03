@@ -347,7 +347,35 @@ BEGIN
  UPDATE public.krim_country_operating_packs SET next_review_at=now()-interval '1 second' WHERE jurisdiction_code='TL';
  IF private.krim_partner_has_active_service_area_for_location(300,10,2) IS NOT FALSE THEN RAISE EXCEPTION 'operating pack past review deadline must fail'; END IF;
  UPDATE public.krim_country_operating_packs SET next_review_at=now()+interval '30 days' WHERE jurisdiction_code='TL';
- RAISE NOTICE 'PASS: actual Staging function bodies; valid single-leg AIR and ROAD; valid multi-leg first leg and subsequent leg only after accepted custody; wrong custody receiver rejected; revoked custody and cancelled assignment revalidation rejected; ROAD missing licence and required vehicle document rejected; inactive partner capability, suspended/overdue operating pack, future/expired capability and service-area dates, weight/region/service-type boundaries rejected; inactive market rejected and active market covers both route endpoints; evidence record/object owner mismatches rejected; missing service area; invalid evidence path; cancelled reservation; expired compliance; wrong identity tuples; endpoint-only coverage; warehouse picked/reserved state; MIME/size/object existence';
+ -- Dispatch-time revalidation after capacity or reservation state changes.
+ UPDATE public.krim_capacity_leg_bindings SET status='released' WHERE id=600;
+ IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT FALSE THEN RAISE EXCEPTION 'released capacity binding must block dispatch on revalidation'; END IF;
+ UPDATE public.krim_capacity_leg_bindings SET status='confirmed' WHERE id=600;
+ UPDATE public.krim_capacity_reservations SET organization_id=999 WHERE id=500;
+ IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT FALSE THEN RAISE EXCEPTION 'reservation owned by another organization must block dispatch'; END IF;
+ UPDATE public.krim_capacity_reservations SET organization_id=300 WHERE id=500;
+ UPDATE public.krim_capacity_leg_bindings SET reservation_id=999 WHERE id=600;
+ IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT FALSE THEN RAISE EXCEPTION 'capacity binding linked to a different reservation must block dispatch'; END IF;
+ UPDATE public.krim_capacity_leg_bindings SET reservation_id=500 WHERE id=600;
+ UPDATE public.krim_capacity_reservations SET shipment_leg_id=201 WHERE id=500;
+ IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT FALSE THEN RAISE EXCEPTION 'reservation reassigned to another leg must block dispatch'; END IF;
+ UPDATE public.krim_capacity_reservations SET shipment_leg_id=200 WHERE id=500;
+ -- Reject malformed capability prerequisites and inactive route reference data.
+ UPDATE public.krim_shipments SET total_weight_kg=NULL WHERE id=100;
+ IF private.krim_partner_capability_covers_shipment_leg(300,200) IS NOT FALSE THEN RAISE EXCEPTION 'null shipment weight must fail capability validation'; END IF;
+ UPDATE public.krim_shipments SET total_weight_kg=0 WHERE id=100;
+ IF private.krim_partner_capability_covers_shipment_leg(300,200) IS NOT FALSE THEN RAISE EXCEPTION 'zero shipment weight must fail capability validation'; END IF;
+ UPDATE public.krim_shipments SET total_weight_kg=500 WHERE id=100;
+ UPDATE public.krim_transport_modes SET is_active=false WHERE id=2;
+ IF private.krim_partner_capability_covers_shipment_leg(300,200) IS NOT FALSE THEN RAISE EXCEPTION 'inactive transport mode must fail capability validation'; END IF;
+ UPDATE public.krim_transport_modes SET is_active=true WHERE id=2;
+ UPDATE public.krim_locations SET is_active=false WHERE id=11;
+ IF private.krim_partner_capability_covers_shipment_leg(300,200) IS NOT FALSE THEN RAISE EXCEPTION 'inactive destination location must fail capability validation'; END IF;
+ UPDATE public.krim_locations SET is_active=true WHERE id=11;
+ UPDATE public.krim_countries SET is_active=false WHERE id=1;
+ IF private.krim_partner_capability_covers_shipment_leg(300,200) IS NOT FALSE THEN RAISE EXCEPTION 'inactive route country must fail capability validation'; END IF;
+ UPDATE public.krim_countries SET is_active=true WHERE id=1;
+ RAISE NOTICE 'PASS: actual Staging function bodies; valid single-leg AIR and ROAD; valid multi-leg first leg and subsequent leg only after accepted custody; wrong custody receiver rejected; revoked custody and cancelled assignment revalidation rejected; ROAD missing licence and required vehicle document rejected; inactive partner capability, suspended/overdue operating pack, future/expired capability and service-area dates, weight/region/service-type boundaries rejected; null/zero shipment weight, inactive mode/location/country and changed capacity/reservation identity rejected; inactive market rejected and active market covers both route endpoints; evidence record/object owner mismatches rejected; missing service area; invalid evidence path; cancelled reservation; expired compliance; wrong identity tuples; endpoint-only coverage; warehouse picked/reserved state; MIME/size/object existence';
 END
 $test$;
 ROLLBACK;
