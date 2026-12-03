@@ -247,3 +247,28 @@ All six functions inspected are SECURITY DEFINER. Their configured search_path v
 All eight PR workflows for documentation commit `9fe55ef7f77b3213a14b0e09cb8bcddee8e65419` completed successfully. Both previously in-progress disposable PostgreSQL jobs completed successfully: Driver Assignment Identity Fixture and actual dispatch-helper + two-session lock contract. These tests do not cover the capacity/custody RPCs.
 
 No live database changes, migrations, deployment, or merge were performed.
+
+
+## Migration-ledger attribution for the three function drifts — 2026-12-03
+
+A targeted, read-only query of `supabase_migrations.schema_migrations` was run in both environments for the six relevant repository migration versions.
+
+| Repository migration version | Production ledger | Staging ledger |
+|---|---:|---:|
+| `20261104102236` capacity reservation base | Present | Absent |
+| `20261104102345` capacity authorization/idempotency guards | Present | Absent |
+| `20261105084623` active-membership permission guard | Present | Absent |
+| `20261116003000` exact-leg capability evaluator | Absent | Absent |
+| `20261116003500` exact-leg capacity evaluator replacement | Absent | Absent |
+| `20261116015000` exact route-lane requirement | Absent | Absent |
+
+This ledger result is consistent with substantial migration-history divergence, but it does not by itself explain the live function bodies. In particular, the three later exact-leg/lane migrations are absent from both ledgers even though the inspected helper/RPC functions exist in both databases. Their current definitions may have been introduced or modified by other migration versions, manual changes, or environment-specific history. The exact source of each live definition is therefore still unproven.
+
+### Consequences and guardrails
+
+1. Production has the three older capacity/authorization migration versions recorded; Staging does not. Do not copy Production's functions into Staging or replay those migrations without a full dependency and ledger reconciliation.
+2. The exact-leg capability evaluator and exact-route-lane migration files exist in the repository but are not recorded in either environment's queried ledger. Do not assume their intended behavior is active in either environment.
+3. Before writing an RPC fixture, establish a version-pinned source chain for the live Production and Staging definitions, including the later dynamic function-rewrite migrations and any intervening edits.
+4. The next safe investigation is a read-only mapping of all migration versions that touch these three functions, compared with each environment's ledger, followed by function-definition fingerprint checkpoints after each candidate migration. No migration replay is authorized by this investigation.
+
+No SQL writes, migrations, deployments, or merges were performed.
