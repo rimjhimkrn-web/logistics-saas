@@ -132,3 +132,13 @@ The current branch tree was inspected recursively at commit `0d726cad45f5ff43e68
 This is now a concrete repository-search gap, not merely an uninspected filename. The source chain for the latest reservation RPC's lane join and exact-leg helper is known, but the required base table/trigger definitions are still absent from the checked-in migration inventory and reviewed text artifacts. The next safe source is a fresh sanitized schema-only catalog/export from the authorized database owner, with exact definitions and dependency metadata. Because Production/Staging migration ledgers are divergent, do not use either live database as a fixture source until a read-only export is explicitly obtained and reviewed; do not apply anything back to either environment.
 
 No RPC-level concurrency fixture has been built or run. The fixture remains blocked on the exact base DDL and trigger/function closure.
+
+
+## Latest documentation-commit validation — 2026-12-03
+
+- Documentation/source-discovery commit: `21eb0b52f69f1577f3263cab0244465ef831a7b7`.
+- PR #283 remains open and draft; no merge or deployment.
+- All 8 pull-request workflows associated with this commit completed successfully: static link audit, Driver Trip Event SQL Proposal Structure, driver HTML Supabase dependency audit, Driver Assignment Identity PostgreSQL Fixture, Driver Trip Event Contract Harness, driver staging Supabase isolation contract, actual dispatch helper disposable PostgreSQL fixture, and Exact Driver SQL Disposable PostgreSQL Fixture.
+- These checks validate the PR's existing driver/dispatch test scope and static checks. They do not run the capacity reservation or custody RPC integration races described in this document.
+- The current schema export workflow is manually dispatchable and encrypts a schema-only dump, but its reviewed configuration exports `public,private,krim_internal,graphql_public`; it does not export Supabase-managed `auth` or `storage` schemas. Therefore, even a fresh artifact from this workflow would not by itself reproduce the full auth/Storage environment required to certify the custody RPC. The fixture plan must explicitly document the platform dependencies and keep any local emulation claims separate from real Supabase Auth/Storage certification.
+- No workflow was manually dispatched and no production credentials were used in this step.
