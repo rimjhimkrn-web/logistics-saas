@@ -4,9 +4,12 @@ CREATE TEMP TABLE partner_assignment_fixture (
   id bigint PRIMARY KEY,
   shipment_id bigint NOT NULL,
   shipment_leg_id bigint NOT NULL,
-  partner_organization_id bigint NOT NULL,
-  UNIQUE (id, shipment_id, shipment_leg_id, partner_organization_id)
+  partner_organization_id bigint NOT NULL
 );
+
+CREATE UNIQUE INDEX uq_fixture_partner_assignment_driver_link
+  ON partner_assignment_fixture
+  (id, shipment_id, shipment_leg_id, partner_organization_id);
 
 CREATE TEMP TABLE driver_assignment_fixture (
   id bigint PRIMARY KEY,
