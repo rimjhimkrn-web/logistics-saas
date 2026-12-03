@@ -2,10 +2,11 @@
 Date: 2026-12-03
 
 ## Result
-The first disposable PostgreSQL 17 execution fixture passed on PR #283.
+The disposable PostgreSQL 17 execution fixture passed on PR #283 and was expanded with additional fail-closed assertions.
 
-- Workflow run: `47099046061`
-- Tested commit: `8a19fa770b9bb289de19a31409aa46558122f30c`
+- Expanded workflow run: `47121851750`
+- Tested commit: `a2b3a4c0137e8b38ef7e1f28e92efa080ebe71c9`
+- All eight returned PR workflows at this commit completed successfully.
 - Result: SUCCESS
 - Database: ephemeral GitHub Actions PostgreSQL 17 service container.
 - Live Supabase writes: none.
@@ -26,12 +27,16 @@ The fixture includes a synthetic `storage.objects` catalog with owner and metada
 3. Invalid warehouse evidence path makes authorization fail.
 4. Cancelled capacity reservation makes authorization fail.
 5. Expired partner compliance makes authorization fail.
+6. Wrong shipment, leg, assignment and partner identity tuples all fail.
+7. Origin-only service-area coverage fails the destination coverage requirement.
+8. A remaining reserved warehouse allocation or absence of a picked allocation fails handover.
+9. Unsupported evidence MIME type, oversized evidence object, and missing storage object all fail.
 
 The SQL fixture first failed due to a missing closing parenthesis in the nested ROAD vehicle-document predicate. The failure was inspected from the actual GitHub Actions job log, corrected, and the workflow was rerun successfully.
 
 ## Important fidelity and scope limits
 - The fixture is a minimal-schema executable port of the live Staging SQL predicates, not a byte-for-byte installation of the full production schema/function environment. Formatting and schema scaffolding differ; this workflow does not assert identical function-definition hashes.
-- The positive path is a single-leg AIR path. It does not exercise ROAD driver/vehicle eligibility, multi-leg plan item validation, subsequent-leg custody, or full concurrency/revocation races.
+- The positive path remains a single-leg AIR path. It does not yet exercise ROAD driver/vehicle eligibility, multi-leg plan item validation, subsequent-leg custody, or full concurrency/revocation races.
 - The `storage.objects` table is synthetic. Real Supabase Storage object ownership/authorization and storage API behavior are not tested.
 - It does not exercise Supabase JWT, RLS, PostgREST, live triggers, real foreign keys, or live database transaction behavior.
 - It is not a Production positive-path test and does not prove the Production helper is safe.
@@ -51,7 +56,7 @@ At the tested commit, all eight returned PR workflow runs completed successfully
 ## Next required tests
 1. Add a ROAD positive case with exact driver assignment, profile, licence evidence, vehicle, binding and required vehicle documents.
 2. Add multi-leg first-leg and subsequent-leg cases, including accepted custody transfer.
-3. Add wrong shipment/leg/partner, endpoint capability, country operating pack, market/location coverage and warehouse allocation/evidence ownership negatives.
+3. Add remaining negative cases for capability, operating pack, market/location coverage, evidence ownership and custody identity.
 4. Add concurrency/revocation tests for capacity binding, reservation, partner assignment, compliance, service area, handover and custody.
 5. Keep exact-driver trip-event wrapper testing separate and then combine it with the actual helper in the same disposable environment.
 6. Perform separate live JWT/RLS certification only in a controlled non-production test environment.
