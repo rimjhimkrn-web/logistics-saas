@@ -4,9 +4,11 @@ Date: 2026-12-03
 ## Result
 The disposable PostgreSQL 17 execution fixture passed on PR #283 and was expanded with additional fail-closed assertions.
 
-- Expanded workflow run: `47121851750`
-- Tested commit: `a2b3a4c0137e8b38ef7e1f28e92efa080ebe71c9`
-- All eight returned PR workflows at this commit completed successfully.
+- Expanded AIR/negative-case workflow run: `47121851750` (success)
+- ROAD positive/negative-case workflow run: `47122045646` (success)
+- ROAD tested commit: `508ebef3de77e2a2c88eea3aef24ff9dd3264b6c`
+- All eight returned PR workflows at the ROAD-tested commit completed successfully.
+- Latest multi-leg custody test commit: `0b35ea6282b6a31b705d2b4fcb5b19558f80fc1e` (CI pending at report update).
 - Result: SUCCESS
 - Database: ephemeral GitHub Actions PostgreSQL 17 service container.
 - Live Supabase writes: none.
@@ -36,7 +38,7 @@ The SQL fixture first failed due to a missing closing parenthesis in the nested 
 
 ## Important fidelity and scope limits
 - The fixture is a minimal-schema executable port of the live Staging SQL predicates, not a byte-for-byte installation of the full production schema/function environment. Formatting and schema scaffolding differ; this workflow does not assert identical function-definition hashes.
-- The positive path remains a single-leg AIR path. It does not yet exercise ROAD driver/vehicle eligibility, multi-leg plan item validation, subsequent-leg custody, or full concurrency/revocation races.
+- Positive paths now include single-leg AIR and ROAD. ROAD eligibility has a passing disposable fixture with exact assigned driver, accepted licence documents, active vehicle binding and required approved vehicle document. Multi-leg plan and subsequent-leg custody tests have been added in the latest commit but are pending CI verification. Full concurrency/revocation races remain untested.
 - The `storage.objects` table is synthetic. Real Supabase Storage object ownership/authorization and storage API behavior are not tested.
 - It does not exercise Supabase JWT, RLS, PostgREST, live triggers, real foreign keys, or live database transaction behavior.
 - It is not a Production positive-path test and does not prove the Production helper is safe.
@@ -54,12 +56,11 @@ At the tested commit, all eight returned PR workflow runs completed successfully
 - Driver trip-event SQL proposal structure — `47099046079`
 
 ## Next required tests
-1. Add a ROAD positive case with exact driver assignment, profile, licence evidence, vehicle, binding and required vehicle documents.
-2. Add multi-leg first-leg and subsequent-leg cases, including accepted custody transfer.
-3. Add remaining negative cases for capability, operating pack, market/location coverage, evidence ownership and custody identity.
-4. Add concurrency/revocation tests for capacity binding, reservation, partner assignment, compliance, service area, handover and custody.
-5. Keep exact-driver trip-event wrapper testing separate and then combine it with the actual helper in the same disposable environment.
-6. Perform separate live JWT/RLS certification only in a controlled non-production test environment.
+1. Verify the newly added multi-leg first-leg and subsequent-leg custody assertions in CI.
+2. Add remaining negative cases for capability, operating pack, market/location coverage, evidence ownership and custody identity.
+3. Add concurrency/revocation tests for capacity binding, reservation, partner assignment, compliance, service area, handover and custody.
+4. Keep exact-driver trip-event wrapper testing separate and then combine it with the actual helper in the same disposable environment.
+5. Perform separate live JWT/RLS certification only in a controlled non-production test environment.
 
 ## Safety decision
 This is a successful initial disposable fixture milestone, not a deployment gate pass. Keep PR #283 draft/unmerged. Do not deploy helper changes to Staging or Production based on this test alone.
