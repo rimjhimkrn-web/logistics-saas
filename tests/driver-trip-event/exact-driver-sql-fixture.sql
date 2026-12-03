@@ -84,7 +84,7 @@ FROM (VALUES
 CROSS JOIN (VALUES('licence_front'),('licence_back'),('identity_document')) d(doc);
 INSERT INTO public.test_dispatch_authorization VALUES(100,1000,10,500,true);
 
-DO $
+DO $$
 DECLARE ok boolean;
 BEGIN
  SELECT private.krim_driver_trip_event_authorization_is_current(
