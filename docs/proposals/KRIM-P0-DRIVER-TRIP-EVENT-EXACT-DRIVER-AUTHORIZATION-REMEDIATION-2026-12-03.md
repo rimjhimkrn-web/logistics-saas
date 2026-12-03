@@ -56,3 +56,16 @@ A read-only Staging catalog inspection confirmed the relevant columns exist for 
 - An unknown or NULL transport-mode code to fail closed rather than pass a SQL `<>` comparison.
 
 This was a schema-column inspection only. It does not compile or execute the function body, prove that all status values are semantically correct, or replace full disposable-schema/JWT/concurrency tests.
+
+
+## Constraint-alignment correction and first executable SQL fixture
+
+A direct inspection of Staging CHECK constraints found that `krim_driver_profiles.verification_status` permits `pending`, `in_review`, `verified`, `rejected`, and `expired`—not `approved`. The proposed exact-driver helper was corrected to require exactly `verified`. Vehicle documents separately permit `approved`, while driver evidence documents permit `accepted`; those distinct states remain intentionally distinct.
+
+Added a disposable PostgreSQL 17 fixture that:
+- Creates a minimal isolated schema with the actual inspected column names and relevant status constraints represented.
+- Applies the paired proposal SQL through psql.
+- Executes the new SQL helper with two drivers attached to the same partner assignment.
+- Verifies exact driver succeeds, cross-driver substitution fails, rejected driver evidence fails, and revoked vehicle binding fails.
+
+Scope: this fixture compiles the SQL helper against representative disposable tables and creates the paired PL/pgSQL RPC, but does not execute the full RPC body, exercise real Supabase JWT/RLS, or reproduce all production triggers, grants, indexes, or dependencies. It is a focused SQL contract fixture, not a full KRIM clone.
