@@ -1,0 +1,28 @@
+name: KRIM Driver Trip Event SQL Proposal Structure
+on:
+  push:
+    branches:
+      - fix/driver-staging-supabase-isolation-2026-12-01
+    paths:
+      - 'docs/proposals/KRIM-P0-DRIVER-TRIP-EVENT-EXACT-DRIVER-AUTHORIZATION-REMEDIATION-2026-12-03.sql'
+      - 'tests/driver-trip-event/sql-proposal-structure.test.mjs'
+      - '.github/workflows/krim-driver-trip-event-sql-proposal.yml'
+  pull_request:
+    branches:
+      - staging/driver-ecosystem
+    paths:
+      - 'docs/proposals/KRIM-P0-DRIVER-TRIP-EVENT-EXACT-DRIVER-AUTHORIZATION-REMEDIATION-2026-12-03.sql'
+      - 'tests/driver-trip-event/sql-proposal-structure.test.mjs'
+      - '.github/workflows/krim-driver-trip-event-sql-proposal.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  proposal-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node --test tests/driver-trip-event/sql-proposal-structure.test.mjs
