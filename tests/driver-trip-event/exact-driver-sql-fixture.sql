@@ -157,6 +157,17 @@ BEGIN
   SELECT count(*) INTO n FROM public.krim_driver_trip_events WHERE event_type='pickup';
   IF n<>1 THEN RAISE EXCEPTION 'FAIL: stale duplicate must not create a second pickup event'; END IF;
 
+  caught:=false;
+  BEGIN
+    PERFORM public.krim_driver_record_trip_event(
+      '00000000-0000-0000-0000-000000000301','in_transit','stale transit retry'
+    );
+  EXCEPTION WHEN SQLSTATE '55000' THEN caught:=true;
+  END;
+  IF NOT caught THEN RAISE EXCEPTION 'FAIL: stale duplicate transit must not return idempotent success'; END IF;
+  SELECT count(*) INTO n FROM public.krim_driver_trip_events WHERE event_type='in_transit';
+  IF n<>1 THEN RAISE EXCEPTION 'FAIL: stale transit retry must not create a second event'; END IF;
+
   -- Exception reporting is deliberately not blocked by stale dispatch/capacity.
   PERFORM public.krim_driver_record_trip_event(
     '00000000-0000-0000-0000-000000000301','exception','vehicle issue reported'
