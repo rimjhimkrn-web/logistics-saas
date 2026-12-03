@@ -36,7 +36,8 @@ FROM (
   HAVING count(*) > 1
 ) duplicates;
 
--- Confirm this unique index does not already exist before creation.
+-- Confirm this unique index does not already exist before creation. If it exists but is invalid,
+-- stop and reconcile/drop it in a separately approved step; do not rely on IF NOT EXISTS.
 SELECT indexname, indexdef
 FROM pg_indexes
 WHERE schemaname = 'public'
@@ -46,7 +47,7 @@ WHERE schemaname = 'public'
 -- PHASE 1 — SUPPORTING UNIQUE INDEX (outside any transaction block)
 -- The parent id is already a primary key, but PostgreSQL requires a unique
 -- constraint/index matching the complete referenced tuple for this FK.
-CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS
+CREATE UNIQUE INDEX CONCURRENTLY
   uq_krim_partner_assignment_driver_link
 ON public.krim_shipment_partner_assignments
   (id, shipment_id, shipment_leg_id, partner_organization_id);
