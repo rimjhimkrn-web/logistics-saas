@@ -247,6 +247,12 @@ INSERT INTO storage.objects VALUES
 DO $test$
 BEGIN
  IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT TRUE THEN RAISE EXCEPTION 'positive single-leg AIR authorization should pass'; END IF;
+ UPDATE public.krim_partner_capabilities SET active=false WHERE id IN (900,901);
+ IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT FALSE THEN RAISE EXCEPTION 'inactive partner capability must block dispatch'; END IF;
+ UPDATE public.krim_partner_capabilities SET active=true WHERE id IN (900,901);
+ UPDATE public.krim_country_operating_packs SET pack_status='suspended' WHERE jurisdiction_code='TL';
+ IF private.krim_leg_dispatch_authorization_is_current(101,201,401,300) IS NOT FALSE THEN RAISE EXCEPTION 'unapproved country operating pack must block ROAD dispatch'; END IF;
+ UPDATE public.krim_country_operating_packs SET pack_status='approved' WHERE jurisdiction_code='TL';
  IF private.krim_leg_dispatch_authorization_is_current(102,202,402,300) IS NOT TRUE THEN RAISE EXCEPTION 'first leg in active two-leg plan should pass'; END IF;
  IF private.krim_leg_dispatch_authorization_is_current(102,203,403,300) IS NOT FALSE THEN RAISE EXCEPTION 'subsequent leg without accepted custody must fail'; END IF;
  INSERT INTO public.krim_shipment_leg_custody_transfers VALUES (1700,102,202,203,'accepted',300);
@@ -304,7 +310,7 @@ BEGIN
  UPDATE storage.objects SET metadata='{"mimetype":"application/pdf","size":"1024"}' WHERE name='300/00000000-0000-0000-0000/000000000001/proof.pdf';
  IF private.krim_leg_dispatch_authorization_is_current(100,200,400,300) IS NOT FALSE THEN RAISE EXCEPTION 'missing evidence object must fail'; END IF;
  UPDATE storage.objects SET metadata='{"mimetype":"application/pdf","size":"1024"}' WHERE name='300/00000000-0000-0000-0000-000000000001/proof.pdf';
- RAISE NOTICE 'PASS: actual Staging function bodies; valid single-leg AIR and ROAD; valid multi-leg first leg and subsequent leg only after accepted custody; wrong custody receiver rejected; revoked custody and cancelled assignment revalidation rejected; ROAD missing licence and required vehicle document rejected; missing service area; invalid evidence path; cancelled reservation; expired compliance; wrong identity tuples; endpoint-only coverage; warehouse picked/reserved state; MIME/size/object existence';
+ RAISE NOTICE 'PASS: actual Staging function bodies; valid single-leg AIR and ROAD; valid multi-leg first leg and subsequent leg only after accepted custody; wrong custody receiver rejected; revoked custody and cancelled assignment revalidation rejected; ROAD missing licence and required vehicle document rejected; inactive partner capability and suspended country operating pack rejected; missing service area; invalid evidence path; cancelled reservation; expired compliance; wrong identity tuples; endpoint-only coverage; warehouse picked/reserved state; MIME/size/object existence';
 END
 $test$;
 ROLLBACK;
