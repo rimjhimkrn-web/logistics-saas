@@ -44,3 +44,15 @@ The existing generic helper remains unchanged. Existing callers in dispatch auth
 ## Release decision
 
 **NO-GO.** This is not a migration and has not been deployed. No live database objects, permissions, rows or workflows were changed.
+
+
+## Follow-up schema binding review — 2026-12-03
+
+A read-only Staging catalog inspection confirmed the relevant columns exist for the proposed exact bindings. The proposal was hardened to require:
+
+- The active vehicle-driver binding's `driver_profile_id` to equal the exact verified profile.
+- Each driver verification document to match the exact profile, user and organization.
+- Each required vehicle document to match the vehicle's organization as well as vehicle ID and document type.
+- An unknown or NULL transport-mode code to fail closed rather than pass a SQL `<>` comparison.
+
+This was a schema-column inspection only. It does not compile or execute the function body, prove that all status values are semantically correct, or replace full disposable-schema/JWT/concurrency tests.
