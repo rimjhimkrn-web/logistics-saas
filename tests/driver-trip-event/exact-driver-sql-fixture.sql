@@ -10,12 +10,12 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role; END IF;
 END $$;
 
-CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT NULL::uuid $$;
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $;
 
 CREATE TABLE public.krim_driver_assignments (
  id uuid PRIMARY KEY, user_id uuid NOT NULL, organization_id bigint NOT NULL,
  shipment_id bigint, shipment_leg_id bigint, partner_assignment_id bigint,
- vehicle_id uuid, status text NOT NULL, accepted_by uuid, accepted_at timestamptz
+ vehicle_id uuid, status text NOT NULL, accepted_by uuid, accepted_at timestamptz, updated_at timestamptz DEFAULT now()
 );
 CREATE TABLE public.krim_driver_profiles (
  id uuid PRIMARY KEY, user_id uuid NOT NULL, organization_id bigint NOT NULL,
@@ -45,8 +45,9 @@ CREATE TABLE public.krim_vehicle_documents (
  review_status text NOT NULL, expires_at date
 );
 
-CREATE FUNCTION private.krim_leg_dispatch_authorization_is_current(bigint,bigint,bigint,bigint)
-RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT true $$;
+CREATE TABLE public.test_dispatch_authorization(shipment_id bigint,leg_id bigint,partner_assignment_id bigint,partner_org_id bigint,allowed boolean NOT NULL);
+CREATE FUNCTION private.krim_leg_dispatch_authorization_is_current(p_shipment_id bigint,p_leg_id bigint,p_partner_assignment_id bigint,p_partner_org_id bigint)
+RETURNS boolean LANGUAGE sql STABLE AS $ SELECT coalesce((SELECT allowed FROM public.test_dispatch_authorization WHERE shipment_id=p_shipment_id AND leg_id=p_leg_id AND partner_assignment_id=p_partner_assignment_id AND partner_org_id=p_partner_org_id),false) $;
 
 -- Minimal row types needed to compile the paired public RPC proposal.
 CREATE TABLE public.krim_shipment_legs(id bigint,shipment_id bigint,status text,transport_mode_id bigint,actual_departure timestamptz,updated_at timestamptz);
@@ -111,4 +112,49 @@ BEGIN
  ) INTO ok;
  IF ok IS DISTINCT FROM false THEN RAISE EXCEPTION 'FAIL: revoked vehicle binding must fail'; END IF;
  RAISE NOTICE 'PASS: exact driver accepted; cross-driver substitution, rejected licence evidence and revoked vehicle binding denied.';
+END $$;
+
+-- Exercise the public RPC for fresh authorization, stale duplicate retry, and
+-- exception reporting while dispatch authorization is stale.
+UPDATE public.krim_vehicle_driver_bindings SET status='active'
+WHERE driver_user_id='00000000-0000-0000-0000-000000000001';
+INSERT INTO public.test_dispatch_authorization VALUES(100,1000,10,500,true);
+INSERT INTO public.krim_shipment_partner_assignments VALUES(10,100,500,1000,'accepted');
+INSERT INTO public.krim_shipment_legs VALUES(1000,100,'assigned',1,NULL,now());
+INSERT INTO public.krim_shipments VALUES(100,'dispatched',now());
+INSERT INTO public.krim_transport_modes VALUES(1,'ROAD');
+SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
+
+DO $$
+DECLARE caught boolean:=false; n integer; st text;
+BEGIN
+  PERFORM public.krim_driver_record_trip_event(
+    '00000000-0000-0000-0000-000000000301','pickup','fixture pickup'
+  );
+  SELECT count(*) INTO n FROM public.krim_driver_trip_events WHERE event_type='pickup';
+  IF n<>1 THEN RAISE EXCEPTION 'FAIL: first pickup event should be recorded exactly once'; END IF;
+
+  UPDATE public.test_dispatch_authorization SET allowed=false
+  WHERE shipment_id=100 AND leg_id=1000 AND partner_assignment_id=10 AND partner_org_id=500;
+  BEGIN
+    PERFORM public.krim_driver_record_trip_event(
+      '00000000-0000-0000-0000-000000000301','pickup','stale duplicate'
+    );
+  EXCEPTION WHEN SQLSTATE '55000' THEN caught:=true;
+  END;
+  IF NOT caught THEN RAISE EXCEPTION 'FAIL: stale duplicate pickup must not return idempotent success'; END IF;
+  SELECT count(*) INTO n FROM public.krim_driver_trip_events WHERE event_type='pickup';
+  IF n<>1 THEN RAISE EXCEPTION 'FAIL: stale duplicate must not create a second pickup event'; END IF;
+
+  -- Exception reporting is deliberately not blocked by stale dispatch/capacity.
+  PERFORM public.krim_driver_record_trip_event(
+    '00000000-0000-0000-0000-000000000301','exception','vehicle issue reported'
+  );
+  SELECT count(*) INTO n FROM public.krim_driver_trip_events WHERE event_type='exception';
+  SELECT status INTO st FROM public.krim_driver_assignments
+   WHERE id='00000000-0000-0000-0000-000000000301';
+  IF n<>1 OR st<>'exception' THEN
+    RAISE EXCEPTION 'FAIL: exception should remain reportable while dispatch authorization is stale';
+  END IF;
+  RAISE NOTICE 'PASS: public RPC records authorized pickup once, rejects stale duplicate retry, and permits driver exception reporting while dispatch is stale.';
 END $$;
