@@ -304,3 +304,64 @@ Capacity/custody RPC-level concurrency testing remains blocked. A trustworthy fi
 - Separate tests against each environment's actual definitions; no cross-environment substitution.
 
 No database writes, migrations, deployment, or merge were performed.
+
+
+## Full targeted migration-ledger census — 2026-12-03
+
+The earlier targeted query was expanded to every repository migration whose filename contains capacity, capability, permission, custody, reservation, lane, or assignment. The checked-in set contains **84 SQL migration files across 83 unique version prefixes** (one duplicate version prefix).
+
+A read-only query of `supabase_migrations.schema_migrations` returned:
+
+- **Production:** 33 of the 83 targeted unique versions recorded.
+- **Staging:** 0 of the 83 targeted unique versions recorded.
+
+The 33 Production-recorded versions are:
+
+```text
+20261017093935
+20261104101527
+20261104101633
+20261104101721
+20261104102003
+20261104102013
+20261104102236
+20261104102345
+20261104102452
+20261104102610
+20261104102714
+20261104102731
+20261104102849
+20261104102936
+20261104102944
+20261104103130
+20261104103359
+20261104103423
+20261104103538
+20261104103557
+20261104103623
+20261104103724
+20261104103859
+20261104112132
+20261104112545
+20261104112614
+20261104112808
+20261105081710
+20261105084623
+20261105151420
+20261115063039
+20261115141945
+20261115151811
+```
+
+The remaining 50 unique versions in this targeted repository subset are not recorded in Production's queried ledger; none of the 83 is recorded in Staging's queried ledger.
+
+### Interpretation and boundaries
+
+- This is a **targeted filename-based census**, not a complete migration inventory or proof that the SQL in each file is the only source of a live object.
+- Migration versions with duplicate prefixes require filename-level adjudication; the ledger stores the version prefix, not which duplicate file was applied.
+- A missing ledger entry does not prove that an object is absent: live objects may have been created by another migration, manual SQL, or a different migration history.
+- A recorded ledger entry does not prove that the live object still equals the file's intended result; later edits or manual changes may have changed it.
+- Therefore, neither "apply the missing 50" nor "copy Production to Staging" is a safe remediation.
+- The next safe step is per-object source attribution: map each live function/trigger/index/table/policy to the migration(s) that create or rewrite it, inspect the exact migration guards and dependencies, and compare live catalog fingerprints and definitions against the final expected state. Only then can an owner-approved reconciliation plan be prepared.
+
+No SQL writes, DDL, migrations, deployments, or merges were performed.
