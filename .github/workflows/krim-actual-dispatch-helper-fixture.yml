@@ -34,3 +34,11 @@ jobs:
           PGPASSWORD: postgres
           PGDATABASE: krim_fixture
         run: psql -v ON_ERROR_STOP=1 -f tests/dispatch-helper/actual-staging-dispatch-helper.sql
+      - name: Execute two-session PostgreSQL lock contract fixture
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: krim_fixture
+        run: psql -v ON_ERROR_STOP=1 -f tests/dispatch-helper/concurrency-lock-contract.sql
