@@ -365,3 +365,33 @@ The remaining 50 unique versions in this targeted repository subset are not reco
 - The next safe step is per-object source attribution: map each live function/trigger/index/table/policy to the migration(s) that create or rewrite it, inspect the exact migration guards and dependencies, and compare live catalog fingerprints and definitions against the final expected state. Only then can an owner-approved reconciliation plan be prepared.
 
 No SQL writes, DDL, migrations, deployments, or merges were performed.
+
+
+## Per-function migration source attribution — first pass, 2026-12-03
+
+This pass mapped the repository files that directly create or dynamically rewrite the six inspected function targets. It is source attribution from checked-in SQL, not proof that a given live environment applied that exact file.
+
+| Function | Repository source chain found | Ledger observation |
+|---|---|---|
+| `public.krim_partner_reserve_shipment_leg_capacity(bigint,timestamptz,timestamptz,text)` | Created in `20261104102236_partner_assignment_capacity_reservation.sql`; replaced by `20261104102345_capacity_reservation_authorization_and_idempotency_guards.sql`; dynamically rewritten by `20261104102714_capacity_reservation_lifecycle_release_guards.sql`, `20261115173000_reserve_future_capacity_by_overlapping_trip_window.sql`, `20261115173500_lock_resource_during_capacity_selection.sql`, `20261116003500_use_exact_leg_capability_for_capacity_reservation.sql`, and `20261116015000_require_exact_route_lane_for_capacity_reservation.sql`. | The first three 20261104 versions are recorded in Production; the 20261115/16 rewrite versions are not. None of the chain versions is recorded in Staging's queried ledger. |
+| `private.krim_partner_capability_covers_shipment_leg(bigint,bigint)` | Created in `20261116003000_add_leg_specific_partner_capability_evaluator.sql`; consumed by the reservation rewrite in `20261116003500...` and route/assignment acceptance migration `20261116004000_use_exact_leg_capability_for_multi_leg_assignment_acceptance.sql`. | The relevant 20261116 versions are absent from both queried ledgers. |
+| `private.krim_has_permission(uuid,bigint,text)` | Created/replaced by `20261105084623_require_active_membership_for_permission_checks.sql`; consumed by reservation and custody RPCs and multiple admin/partner workflows. | Version is recorded in Production and absent from Staging. Live Production and Staging fingerprints differ (previously recorded in this report). |
+| `public.krim_create_leg_custody_transfer(...)` | Created in `20261115141945_leg_to_leg_custody_transfer_and_acceptance_gate.sql`. | Recorded in Production; absent from Staging. |
+| `public.krim_respond_to_leg_custody_transfer(bigint,boolean,text)` | Created in `20261115141945...`; replaced in `20261115151811_correct_custody_transfer_response_audit_fields.sql`. | Both versions are recorded in Production; absent from Staging. |
+| `private.krim_guard_capacity_resource_overbooking()` | Later dynamically rewritten by `20261115173000_reserve_future_capacity_by_overlapping_trip_window.sql`. The original create/replace source still needs a separate exact source-location attribution. | The rewrite version is absent from both queried ledgers. |
+
+### What this establishes
+
+- The repository's reservation RPC is a multi-step rewrite chain. The latest intended body depends on several dynamic migrations whose guards require exact prior function text.
+- The Production ledger records the initial reservation RPC chain but not the later 20261115/16 rewrites. Yet the live Production function fingerprint differs from Staging, and the inspected Production definition includes later exact-leg and route-lane behavior. That is evidence of a mismatch between ledger history and live state; it does not reveal whether the live body came from manual SQL, another migration path, or ledger repair.
+- Staging has no recorded versions in this targeted chain, while its live functions nevertheless exist. The staging function definitions therefore also cannot be explained from this targeted ledger alone.
+- Custody's two functions have a clear repository create/replace sequence, but Staging's empty targeted ledger does not establish whether its live custody functions were installed manually or via another history.
+
+### Remaining attribution blockers
+
+1. Locate the original creator and all later rewrites of `private.krim_guard_capacity_resource_overbooking()`.
+2. Search all migrations (not only filenames matching the targeted terms) for dynamic rewrites of the target functions and their transitive helpers.
+3. Compare normalized live definitions against repository migration output at each rewrite step, not only MD5 fingerprints.
+4. Attribute all triggers, constraints, indexes, policies, grants, helper functions, and Supabase Auth/Storage dependencies needed by these RPCs.
+
+No database writes, DDL, migrations, deployments, or merges were performed.
