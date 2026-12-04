@@ -1,0 +1,74 @@
+# P0-A customer authentication — controlled staging test plan
+
+Date: 2026-12-04  
+Target: KRIM Logistics Staging only (`qrpcivhdxobiaofppbkl`)  
+Related work: PRs #291 and #293  
+Status: preparation only — no migration, deployment, test account, or data write performed.
+
+## Release prerequisites
+
+1. Recreate the provisional provisioning migration using the Supabase CLI in a controlled local environment. The currently committed migration filename was created through the GitHub Contents API and is not yet a CLI-generated migration.
+2. Review the generated migration against the current staging schema and trigger behavior. Preserve service-role-only execution and empty search_path.
+3. Deploy `krim-auth-workspace-route` and `krim-provision-customer-workspace` to staging with JWT verification enabled. Both functions independently validate the caller; do not expose service-role credentials.
+4. Verify the staging Auth settings: email confirmation mode, Site URL, and redirect allow-list. The callback URL must work on the staging host and GitHub Pages host as applicable.
+5. Resolve the consent evidence gap before treating registration as production-ready: the current signup form checkbox combines Terms and Privacy, and the inspected signup handler places acceptance flags in user metadata. It does not itself write a durable consent event. Do not claim consent is recorded until a server-validated, tamper-resistant event is stored and verified.
+6. Keep production untouched. Use isolated test identities and non-real business details only.
+
+## Test cases and expected outcomes
+
+| ID | Scenario | Expected result |
+|---|---|---|
+| A01 | New customer signup with email confirmation enabled | Auth account created; no workspace claimed before confirmation; clear email instruction shown. |
+| A02 | Open valid confirmation link | PKCE/code exchange succeeds; callback routes to customer sign-in. |
+| A03 | Sign in after confirmed email, no membership | Workspace function validates bearer token and provisions exactly one customer org, owner membership, role assignment and audit evidence. |
+| A04 | Immediate-session signup, if confirmation is disabled in isolated test config | Workspace provisioning succeeds, then user is routed through authenticator enrollment. |
+| A05 | Repeat provisioning call for same verified user | Same active customer organization returned; no duplicate organization or membership. |
+| A06 | Two concurrent provisioning requests for same user | Per-user transaction lock results in one customer organization only. |
+| A07 | Unconfirmed user invokes provisioning | HTTP 403; no organization, membership, role assignment or audit write. |
+| A08 | Missing, malformed, expired or revoked bearer token | HTTP 401; no writes. |
+| A09 | Browser sends forged user_id, role, organization_type or account_type fields | Fields ignored; only verified JWT subject is used. |
+| A10 | Active platform admin/superadmin invokes customer provisioning | HTTP 403; no customer workspace created. |
+| A11 | User has an active partner/driver/other non-customer membership and invokes provisioning | Conflict/rejection; no second workspace created. |
+| A12 | User has more than one active customer/enterprise membership | Conflict/rejection; no arbitrary workspace selected. |
+| A13 | Ordinary user calls workspace-route resolver | HTTP 200, `is_platform_admin=false`. |
+| A14 | User metadata claims platform admin but no active platform role exists | Resolver returns false; login rejects privileged metadata routing; no admin access. |
+| A15 | Active platform admin/superadmin role exists | Resolver returns true; login requires verified authenticator and AAL2; protected admin endpoint independently enforces AAL2. |
+| A16 | Revoked/inactive platform role | Resolver returns false. |
+| A17 | Role lookup or required server configuration fails | Fail closed with non-200 response; never silently route as an ordinary customer. |
+| A18 | After provisioning, browser re-reads membership through RLS | Exactly the expected active membership is visible to that authenticated user; no service-role data is exposed. |
+| A19 | Customer signs out and signs in again | Existing workspace is reused; correct customer route opens only after membership and MFA checks. |
+| A20 | Customer attempts direct access to another workspace URL | Backend/RLS authorization denies unauthorized data/actions; route hiding alone is not considered security. |
+
+## Evidence to capture for each successful case
+
+- Test case ID and UTC timestamp.
+- Synthetic Auth user ID (never password or access token).
+- HTTP status and sanitized response body.
+- Organization ID, membership role/status, role assignment active state.
+- Audit event identifiers and event types.
+- Browser route reached and MFA assurance level.
+- Before/after row counts for the relevant staging tables.
+- Confirmation that no production project was accessed.
+
+## Stop conditions
+
+Stop the test and do not proceed if:
+- Any request creates a workspace for an unverified user.
+- Any browser-supplied identity/role field influences the provisioned user or role.
+- Duplicate organizations/memberships are created on retry or concurrency.
+- A non-customer membership is overwritten or silently converted.
+- A platform role is incorrectly routed to a customer workspace or reaches admin without AAL2.
+- RLS does not expose the new membership to its owner.
+- Consent is represented as captured when no durable consent event exists.
+- Any test points at the production project.
+
+## Current evidence status
+
+- Deno type-check for both Edge Functions: passed in GitHub Actions run `47319033478`.
+- Staging schema/catalog compatibility checks: passed for referenced columns, generated IDs, allowed values, owner role and audit source.
+- Migration execution: not run.
+- Edge Function deployment: not run.
+- Auth dashboard settings: not verified.
+- End-to-end tests: not run.
+- Durable consent event from signup: not demonstrated.
+- Staging and production data: unchanged by this test-plan preparation.
