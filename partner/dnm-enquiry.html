@@ -26,7 +26,7 @@ main{padding:36px 0 60px}.card{background:#fff;border:1px solid var(--line);bord
 <div class="field"><label for="customer">Your name / company *</label><input id="customer" name="customer" autocomplete="organization" required maxlength="120"></div>
 <div class="field"><label for="email">Email address *</label><input id="email" name="email" type="email" autocomplete="email" required maxlength="160"></div>
 <div class="field"><label for="phone">Phone / WhatsApp *</label><input id="phone" name="phone" type="tel" autocomplete="tel" required maxlength="40"></div>
-<div class="field"><label for="date">Preferred loading date</label><input id="date" name="date" type="date"></div>
+<div class="field"><label for="date">Preferred loading date</label><input id="date" name="date" type="date"><span class="help">Choose today or a future date.</span></div>
 <div class="field"><label for="origin">Origin city / location *</label><input id="origin" name="origin" required maxlength="120" placeholder="e.g. Hyderabad"></div>
 <div class="field"><label for="destination">Destination city / location *</label><input id="destination" name="destination" required maxlength="120" placeholder="e.g. Bengaluru"></div>
 <div class="field"><label for="cargo">Cargo / material *</label><input id="cargo" name="cargo" required maxlength="160" placeholder="e.g. Industrial goods"></div>
@@ -45,10 +45,16 @@ main{padding:36px 0 60px}.card{background:#fff;border:1px solid var(--line);bord
 <script>
 (function(){
 var form=document.getElementById('enquiryForm');
+var loadingDate=document.getElementById('date');
+var now=new Date();
+var today=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+loadingDate.min=today;
 form.addEventListener('submit',function(event){
 event.preventDefault();
 if(!form.reportValidity())return;
 if(!document.getElementById('consent').checked)return;
+if(loadingDate.value && loadingDate.value < today){loadingDate.setCustomValidity('Please choose today or a future loading date.');loadingDate.reportValidity();return;}
+loadingDate.setCustomValidity('');
 var fields=['customer','email','phone','date','origin','destination','cargo','weight','vehicle','frequency','details'];
 var labels={customer:'Customer / company',email:'Email',phone:'Phone / WhatsApp',date:'Preferred loading date',origin:'Origin',destination:'Destination',cargo:'Cargo',weight:'Weight / quantity',vehicle:'Vehicle preference',frequency:'Frequency',details:'Additional requirements'};
 var lines=fields.map(function(key){var value=(document.getElementById(key).value||'').trim();return labels[key]+': '+(value||'Not provided');});
