@@ -38,6 +38,7 @@ Status: preparation only — no migration, deployment, test account, or data wri
 | A18 | After provisioning, browser re-reads membership through RLS | Exactly the expected active membership is visible to that authenticated user; no service-role data is exposed. |
 | A19 | Customer signs out and signs in again | Existing workspace is reused; correct customer route opens only after membership and MFA checks. |
 | A20 | Customer attempts direct access to another workspace URL | Backend/RLS authorization denies unauthorized data/actions; route hiding alone is not considered security. |
+| A21 | Confirmed user invokes customer provisioning Edge Function directly without a current accepted Terms + Privacy event | HTTP 403 `CURRENT_TERMS_AND_PRIVACY_ACCEPTANCE_REQUIRED`; no organization, membership, role assignment or provisioning audit write. |
 
 ## Evidence to capture for each successful case
 
@@ -70,7 +71,7 @@ Stop the test and do not proceed if:
 - Edge Function deployment: not run.
 - Auth dashboard settings: not verified.
 - End-to-end tests: not run.
-- Durable consent event from signup: not demonstrated.
+- Durable consent event from signup: browser records it under the authenticated user's own RLS scope; the provisioning Edge Function now independently requires a current event at its privileged boundary. Browser/RLS integration remains untested.
 - Staging and production data: unchanged by this test-plan preparation.
 
 
