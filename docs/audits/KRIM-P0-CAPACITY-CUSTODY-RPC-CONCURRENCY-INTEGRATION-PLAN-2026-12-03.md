@@ -395,3 +395,27 @@ This pass mapped the repository files that directly create or dynamically rewrit
 4. Attribute all triggers, constraints, indexes, policies, grants, helper functions, and Supabase Auth/Storage dependencies needed by these RPCs.
 
 No database writes, DDL, migrations, deployments, or merges were performed.
+
+
+## Read-only live overbooking-trigger recovery — 2026-12-04
+
+A targeted read-only catalog query recovered the complete deployed definition of `private.krim_guard_capacity_resource_overbooking()` and its trigger attachment in both Production and Staging.
+
+### Verified live catalog facts
+
+- The trigger function exists in both environments and has the same MD5 definition fingerprint: `fcb84a02da2f869127d6838eaceb1132`.
+- It is `SECURITY DEFINER` with an empty configured `search_path`.
+- In both environments, trigger `trg_krim_guard_capacity_resource_overbooking` is attached to `public.krim_capacity_reservations` as a `BEFORE INSERT OR UPDATE` trigger for capacity availability, organization, requested quantity, unit, status and hold-expiry changes.
+- The recovered function locks the parent capacity resource and availability rows (`FOR UPDATE OF r,a`), checks partner ownership, resource/availability approval and status, verifies the planned departure/arrival fit resource and booking windows, and enforces matching capacity units.
+- It sums active held/confirmed reservations for the same physical resource across availability rows, excluding expired holds and the current row on update. Where planned timestamps are valid, only overlapping reservation intervals count against the physical resource's capacity; malformed or missing existing interval metadata is conservatively treated as consuming capacity.
+- It rejects non-finite or non-positive requested quantities, active reservations without an availability record, overbooking overrides, and aggregate capacity above the physical resource limit.
+
+### Source-attribution boundary
+
+This recovers the live Production and Staging function bodies and confirms they match each other. It does **not** identify the repository migration that originally created the function or prove that either live definition came from the checked-in migration chain. The migration `20261115173000_reserve_future_capacity_by_overlapping_trip_window.sql` is confirmed as a later dynamic rewrite, not the original creator. The repository-wide migration search still has not located the base creator/DDL source.
+
+### Fixture consequence
+
+The trigger's exact live body is now available as a reviewed candidate for a hash-pinned disposable fixture, but the fixture remains blocked until the base table/index/constraint/trigger dependency closure and the exact reservation RPC source chain are reconciled. Do not substitute this live body into an unversioned fixture and call it repository-derived. Keep Production and Staging fixtures separately identified, and do not write to either live project.
+
+No SQL writes, DDL, migrations, deployments, or merges were performed.
