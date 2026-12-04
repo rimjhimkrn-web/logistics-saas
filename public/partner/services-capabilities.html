@@ -144,6 +144,7 @@ $("capability-form").addEventListener("submit",async e=>{
  if(files.some(f=>f.size===0||f.size>max||!allowed.includes(f.type))){$("form-message").textContent="Each file must be a non-empty PDF, JPEG or PNG no larger than 10 MB.";return;}
  const weight=$("max-weight").value.trim();if(weight&&(!Number.isFinite(Number(weight))||Number(weight)<=0||Number(weight)>100000000)){$("form-message").textContent="Enter a positive maximum weight in kilograms.";return;}
  const region=$("region").value.trim(),equipment=$("equipment").value.trim(),constraints=$("constraints").value.trim();if(region.length>160||equipment.length>300||constraints.length>1500){$("form-message").textContent="One or more fields exceed the permitted length.";return;}
+ const {data:assurance,error:assuranceError}=await client.auth.mfa.getAuthenticatorAssuranceLevel();if(assuranceError){$("form-message").textContent="Could not verify MFA assurance. Refresh and try again.";return;}if(assurance.currentLevel!=="aal2"){$("form-message").textContent="AAL2 multi-factor authentication is required before private evidence can be uploaded. Complete Account Security → Step-up Verification, then retry.";return;}
  button.disabled=true;$("form-message").textContent="Uploading private evidence and submitting for review…";
  const paths=[];let rpcAttempted=false;
  try{
