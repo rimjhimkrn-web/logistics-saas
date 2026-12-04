@@ -43,7 +43,7 @@ jobs:
           migration="supabase/migrations/20261204150057_secure_customer_workspace_provisioning.sql"
           test -s "$migration"
           filename="${migration##*/}"
-          [[ "$filename" =~ ^[0-9]{14}_secure_customer_workspace_provisioning\\.sql$ ]]
+          [[ "$filename" =~ ^[0-9]{14}_secure_customer_workspace_provisioning[.]sql$ ]]
           grep -q "krim_provision_customer_organization_for_user" "$migration"
           grep -q "REVOKE ALL ON FUNCTION" "$migration"
           grep -q "GRANT EXECUTE ON FUNCTION" "$migration"
