@@ -15,6 +15,7 @@ DECLARE
   v_legal_name text := nullif(pg_catalog.btrim(p_legal_name), '');
   v_customer_count integer;
   v_other_count integer;
+  v_owner_assignment_exists boolean;
 BEGIN
   IF p_user_id IS NULL THEN
     RAISE EXCEPTION USING errcode = '22023', message = 'User identifier is required';
@@ -52,18 +53,6 @@ BEGIN
       message = 'Multiple active customer workspaces are linked to this account. Contact KRIM support.';
   END IF;
 
-  IF v_customer_count = 1 THEN
-    SELECT o.id INTO v_organization_id
-    FROM public.krim_organization_members m
-    JOIN public.krim_organizations o ON o.id = m.organization_id
-    WHERE m.user_id = p_user_id
-      AND m.status = 'active'
-      AND o.status = 'active'
-      AND o.organization_type IN ('customer', 'enterprise')
-    LIMIT 1;
-    RETURN v_organization_id;
-  END IF;
-
   SELECT r.id INTO v_owner_role_id
   FROM public.krim_security_roles r
   WHERE r.role_code = 'organization_owner'
@@ -72,6 +61,39 @@ BEGIN
   IF v_owner_role_id IS NULL THEN
     RAISE EXCEPTION USING errcode = '55000',
       message = 'Required organization_owner role is not configured';
+  END IF;
+
+  IF v_customer_count = 1 THEN
+    SELECT o.id INTO v_organization_id
+    FROM public.krim_organization_members m
+    JOIN public.krim_organizations o ON o.id = m.organization_id
+    WHERE m.user_id = p_user_id
+      AND m.status = 'active'
+      AND m.role = 'owner'
+      AND o.status = 'active'
+      AND o.organization_type IN ('customer', 'enterprise')
+    LIMIT 1;
+
+    IF v_organization_id IS NULL THEN
+      RAISE EXCEPTION USING errcode = '42501',
+        message = 'Existing customer workspace membership is not an active owner membership';
+    END IF;
+
+    SELECT EXISTS (
+      SELECT 1
+      FROM public.krim_user_role_assignments ura
+      WHERE ura.user_id = p_user_id
+        AND ura.organization_id = v_organization_id
+        AND ura.role_id = v_owner_role_id
+        AND ura.is_active = true
+    ) INTO v_owner_assignment_exists;
+
+    IF NOT v_owner_assignment_exists THEN
+      RAISE EXCEPTION USING errcode = '42501',
+        message = 'Existing customer workspace is missing its active organization_owner role assignment';
+    END IF;
+
+    RETURN v_organization_id;
   END IF;
 
   INSERT INTO public.krim_organizations (
