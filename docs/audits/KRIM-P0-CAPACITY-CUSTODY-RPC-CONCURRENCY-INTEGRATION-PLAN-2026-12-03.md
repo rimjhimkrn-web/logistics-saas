@@ -622,3 +622,21 @@ It did **not** request `graphql_public`. The prior section's statement that the 
 The exact artifact lineage remains verified: bootstrap run `44072877969` downloaded artifact `14323377203` from export run `44072524850` and verified its digest. Because the encrypted artifact has expired and was not decrypted for this audit, object-level presence of the overbooking trigger in that dump remains unproven. The relevant function is in the `private` schema and its trigger is attached to a `public` table in the current catalogs; both schemas were within the actual export scope. That increases plausibility that the trigger was inherited by Staging, but does not prove it was present in the historical dump.
 
 The export workflow at the historical source commit and the corresponding job log agree on the three-schema scope. No Production or Staging database writes, DDL, migrations, deployments, artifact downloads/decryption, or merges were performed.
+
+
+## Production PostgreSQL log-window check for trigger provenance — 2026-12-04
+
+The Supabase unified log stream was queried read-only for Production project `ebltviniygljwwseplph`:
+
+- The 2026-11-17 UTC day is still queryable in the unified log stream. It contains 8,071 `postgres_logs` records, spanning 00:00:00.012 through 23:59:00.061 UTC.
+- In the two-hour window surrounding the schema export/bootstrap (10:00–12:00 UTC), 672 PostgreSQL log records were present.
+- Within that window, the returned `event_message` values contained zero matches for `CREATE`, `ALTER`, `TRIGGER`, or `migration` terms (case-insensitive).
+- Exact-name searches for `private.krim_guard_capacity_resource_overbooking()` and `trg_krim_guard_capacity_resource_overbooking` across the full 2026-11-17 Production `postgres_logs` stream also returned no rows.
+
+### What this does and does not establish
+
+This confirms that the available unified PostgreSQL operational log stream does not expose a matching DDL statement or object-creation event for the trigger in the inspected period. It does **not** prove that no DDL occurred: the returned stream is operational PostgreSQL logging, not a guaranteed complete DDL audit trail, and the inspected records do not contain a DDL statement or audit event for this object. No conclusion about the original creator or creation timestamp can be drawn from this absence.
+
+The Production trigger therefore remains **live but unattributed**. The Nov 17 Production-export → Staging-bootstrap lineage remains verified at the artifact level, but historical object-level inclusion and original Production creation remain unproven. A database audit extension/table, Supabase platform audit record, or deployment record with DDL attribution is still required to close provenance.
+
+No SQL was executed against either database; the log queries were read-only. No migrations, DDL, deployments, artifact downloads/decryption, or merges were performed.
