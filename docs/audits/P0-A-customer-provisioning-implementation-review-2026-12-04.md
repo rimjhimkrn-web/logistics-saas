@@ -28,10 +28,12 @@ When Supabase requires email confirmation, signup returns without a session and 
 
 ## Review items before deployment
 
+- The migration file in this draft was added directly through the GitHub contents API because the Supabase CLI is not available in this execution environment. Its timestamp/name is provisional: recreate it with `supabase migration new secure_customer_workspace_provisioning` in a proper local Supabase CLI environment, then move the reviewed SQL into the generated file and remove this provisional file before merging.
+- The current login flow calls `krim-auth-workspace-route` before membership lookup. That function is not yet deployed in staging; the customer sign-in journey therefore also depends on the separate routing implementation in PR #291 being reviewed, deployed and verified.
 - Confirm the deployed staging Auth configuration and email-confirmation behaviour.
 - Run migration on an isolated staging clone first; verify all referenced columns, constraints, triggers and role names match the live schema.
 - Confirm PostgREST exposes the function schema to service_role and that the grant is effective.
-- Type-check Edge Function with the repository's pinned Deno/Supabase versions.
+- Type-check Edge Function with the repository's pinned Deno/Supabase versions. This environment has Node/npm but no Deno or Supabase CLI, so no local Deno type-check or CLI-generated migration has been performed.
 - Test valid verified customer, unverified user, invalid/expired token, platform admin, active partner membership, one existing customer membership, duplicate memberships, concurrent requests and database failure.
 - Verify a successful response is followed by an RLS-scoped browser membership re-read and correct MFA enrollment/challenge.
 - Confirm failed provisioning never creates a partial organization/membership/role/audit record.
