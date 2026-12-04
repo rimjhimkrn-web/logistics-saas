@@ -47,7 +47,11 @@ jobs:
           grep -q "krim_provision_customer_organization_for_user" "$migration"
           grep -q "REVOKE ALL ON FUNCTION" "$migration"
           grep -q "GRANT EXECUTE ON FUNCTION" "$migration"
-          echo "Canonical migration filename and service-role-only grants validated. No database command was run."
+          grep -q "m.role = 'owner'" "$migration"
+          grep -q "ura.role_id = v_owner_role_id" "$migration"
+          grep -q "ura.is_active = true" "$migration"
+          grep -q "Existing customer workspace is missing its active organization_owner role assignment" "$migration"
+          echo "Canonical migration filename, service-role-only grants, and existing-owner consistency guards validated. No database command was run."
 
       - name: Upload canonical migration for review
         uses: actions/upload-artifact@v4
