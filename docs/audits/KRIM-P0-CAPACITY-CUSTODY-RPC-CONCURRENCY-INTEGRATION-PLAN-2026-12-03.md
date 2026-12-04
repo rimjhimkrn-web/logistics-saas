@@ -488,3 +488,27 @@ This narrows the provenance gap: the live overbooking function/trigger is an exi
 The eight PR checks for commit `f221269e9385954ae531ba0d7fe5d7003f76f874` were observed after completion: five workflows succeeded, and the three disposable driver SQL fixture workflows were still running at the first status sample. One of those subsequently completed successfully. This does not validate the capacity/custody RPC concurrency scenarios, which have not yet been executed.
 
 No live rows were selected or changed during this step. No SQL writes, DDL, migrations, deployments, or merges were performed.
+
+
+## Full checked-in SQL path inventory for overbooking-trigger provenance — 2026-12-04
+
+A recursive Git tree was retrieved for the current PR branch. It contains 364 checked-in `.sql` files under `supabase/migrations/` (tree response was not truncated). The capacity-focused migration files were then inspected directly, including the initial resource-registration RPC and its subsequent hardening chain.
+
+Confirmed:
+- `20261104101527_partner_capacity_resource_registration.sql` creates/updates the partner resource-registration RPC; it does not create the capacity tables or the live overbooking trigger.
+- `20261104101633` and `20261104101721` revise that registration RPC; neither creates the trigger.
+- `20261104102236_partner_assignment_capacity_reservation.sql` creates the partner reservation RPC and assignment-terminal release trigger; it does not create the resource-overbooking trigger.
+- `20261104102714_capacity_reservation_lifecycle_release_guards.sql` adds lifecycle release behavior; it does not create the resource-overbooking trigger.
+- The reviewed Nov 15 dynamic rewrite still assumes the overbooking function already exists.
+- Repository code-search queries for the exact function, trigger name and related capacity table names returned no indexed hits. This is not proof of absence because the connector's code-search index may not cover the active PR branch.
+- A recursive tree alone enumerates files, not their historical contents. No checked-in migration creator has yet been attributed.
+
+### Provenance conclusion
+
+The live function and trigger exist in both databases, but their original DDL creator is not present in the reviewed capacity-specific migrations and is not yet located elsewhere in the checked-in SQL tree. The migration ledger divergence and unrecorded live objects remain unresolved. Potential explanations include an untracked/manual SQL deployment, a migration file removed or renamed, an earlier repository state not represented by the current branch, or an external provisioning path; none is established by current evidence.
+
+### Safe next evidence required
+
+To close provenance, obtain a complete source-history search (including deleted/renamed migration files and prior branch history) and correlate it with Supabase migration history/audit logs or deployment records. If those records are unavailable, record the trigger as a live-but-unattributed object and keep migration reconciliation blocked. Do not drop, recreate, or copy the trigger based on a reconstructed definition.
+
+No production/staging writes, DDL, migrations, deployments, or merges were performed.
