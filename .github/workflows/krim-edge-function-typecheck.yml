@@ -51,7 +51,11 @@ jobs:
           grep -q "ura.role_id = v_owner_role_id" "$migration"
           grep -q "ura.is_active = true" "$migration"
           grep -q "Existing customer workspace is missing its active organization_owner role assignment" "$migration"
-          echo "Canonical migration filename, service-role-only grants, and existing-owner consistency guards validated. No database command was run."
+          function_file="supabase/functions/krim-provision-customer-workspace/index.ts"
+          grep -q "Existing customer workspace membership is not an active owner membership" "$function_file"
+          grep -q "Existing customer workspace is missing its active organization_owner role assignment" "$function_file"
+          grep -q "ACCOUNT_WORKSPACE_CONFLICT" "$function_file"
+          echo "Canonical migration filename, service-role-only grants, existing-owner consistency guards, and HTTP conflict mapping validated. No database command was run."
 
       - name: Upload canonical migration for review
         uses: actions/upload-artifact@v4
