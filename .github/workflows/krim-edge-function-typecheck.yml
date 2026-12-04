@@ -1,0 +1,41 @@
+name: KRIM Edge Function Type Check
+
+on:
+  push:
+    branches:
+      - "ci/**"
+    paths:
+      - "supabase/functions/**"
+      - ".github/workflows/krim-edge-function-typecheck.yml"
+  pull_request:
+    branches:
+      - staging/owner-admin-url-fix
+    paths:
+      - "supabase/functions/**"
+      - ".github/workflows/krim-edge-function-typecheck.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: krim-edge-function-typecheck-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deno-check:
+    name: Type-check customer auth Edge Functions
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Type-check workspace routing
+        run: deno check --no-lock supabase/functions/krim-auth-workspace-route/index.ts
+
+      - name: Type-check customer provisioning
+        run: deno check --no-lock supabase/functions/krim-provision-customer-workspace/index.ts
