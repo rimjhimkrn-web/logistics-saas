@@ -123,7 +123,7 @@ Deno.serve(async (req: Request) => {
     if (provisionError || !organizationId) {
       console.error("Customer organization provisioning failed:", provisionError?.message || "empty organization id");
       const message = provisionError?.message || "";
-      if (/different active KRIM workspace|Multiple active customer workspaces/i.test(message)) {
+      if (/different active KRIM workspace|Multiple active customer workspaces|Existing customer workspace membership is not an active owner membership|Existing customer workspace is missing its active organization_owner role assignment/i.test(message)) {
         return response(409, { ok: false, error: "ACCOUNT_WORKSPACE_CONFLICT" }, requestId, req);
       }
       return response(503, { ok: false, error: "Customer workspace could not be created. Please retry or contact KRIM support." }, requestId, req);
