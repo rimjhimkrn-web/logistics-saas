@@ -1,0 +1,100 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-request-id",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Cache-Control": "no-store"
+};
+
+function response(status: number, body: Record<string, unknown>, requestId: string) {
+  return new Response(JSON.stringify({ ...body, request_id: requestId }), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" }
+  });
+}
+
+Deno.serve(async (req: Request) => {
+  const requestId = req.headers.get("x-request-id") || crypto.randomUUID();
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return response(405, { ok: false, error: "POST required" }, requestId);
+
+  const authorization = req.headers.get("Authorization") || "";
+  if (!/^Bearer\s+\S+$/i.test(authorization)) {
+    return response(401, { ok: false, error: "Authentication required" }, requestId);
+  }
+
+  const url = Deno.env.get("SUPABASE_URL");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !anonKey || !serviceRoleKey) {
+    console.error("Customer provisioning function is missing server configuration.");
+    return response(503, { ok: false, error: "Customer setup is temporarily unavailable" }, requestId);
+  }
+
+  try {
+    const userClient = createClient(url, anonKey, {
+      global: { headers: { Authorization: authorization } },
+      auth: { persistSession: false, autoRefreshToken: false }
+    });
+    const { data: authData, error: authError } = await userClient.auth.getUser();
+    const user = authData?.user;
+    if (authError || !user) return response(401, { ok: false, error: "Invalid or expired session" }, requestId);
+
+    if (!user.email_confirmed_at) {
+      return response(403, { ok: false, error: "EMAIL_CONFIRMATION_REQUIRED" }, requestId);
+    }
+
+    const body = await req.json().catch(() => ({}));
+    const legalName = typeof body?.legal_name === "string" ? body.legal_name.trim() : "";
+    if (legalName.length < 2 || legalName.length > 200) {
+      return response(400, { ok: false, error: "Organization name must be between 2 and 200 characters" }, requestId);
+    }
+
+    // Reject privileged accounts using backend role assignments, never user metadata.
+    const serviceClient = createClient(url, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false }
+    });
+    const { data: assignments, error: roleError } = await serviceClient
+      .from("krim_user_role_assignments")
+      .select("is_active,krim_security_roles!inner(role_code)")
+      .eq("user_id", user.id)
+      .eq("is_active", true);
+    if (roleError) {
+      console.error("Customer provisioning role check failed:", roleError.message);
+      return response(503, { ok: false, error: "Account authorization could not be verified" }, requestId);
+    }
+    const roleCodes = (assignments || []).map((row: any) => {
+      const relation = row.krim_security_roles;
+      return Array.isArray(relation) ? relation[0]?.role_code : relation?.role_code;
+    });
+    if (roleCodes.some((code: unknown) => code === "platform_admin" || code === "platform_superadmin")) {
+      return response(403, { ok: false, error: "Platform accounts cannot self-provision customer workspaces" }, requestId);
+    }
+
+    // Ignore any user_id, role, organization_type, or account_type in the request.
+    // The only identity passed to the privileged DB primitive is the verified JWT subject.
+    const { data: organizationId, error: provisionError } = await serviceClient.rpc(
+      "krim_provision_customer_organization_for_user",
+      { p_user_id: user.id, p_legal_name: legalName }
+    );
+    if (provisionError || !organizationId) {
+      console.error("Customer organization provisioning failed:", provisionError?.message || "empty organization id");
+      const message = provisionError?.message || "";
+      if (/different active KRIM workspace|Multiple active customer workspaces/i.test(message)) {
+        return response(409, { ok: false, error: "ACCOUNT_WORKSPACE_CONFLICT" }, requestId);
+      }
+      return response(503, { ok: false, error: "Customer workspace could not be created. Please retry or contact KRIM support." }, requestId);
+    }
+
+    return response(200, {
+      ok: true,
+      organization_id: organizationId,
+      status: "provisioned"
+    }, requestId);
+  } catch (error) {
+    console.error("Customer provisioning request failed:", error);
+    return response(400, { ok: false, error: "Invalid customer provisioning request" }, requestId);
+  }
+});
