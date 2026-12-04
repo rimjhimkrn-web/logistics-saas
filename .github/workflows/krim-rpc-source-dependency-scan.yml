@@ -1,0 +1,148 @@
+name: KRIM RPC and Endpoint Source Dependency Scan
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "**/*.ts"
+      - "**/*.tsx"
+      - "**/*.js"
+      - "**/*.jsx"
+      - "**/*.mjs"
+      - "**/*.cjs"
+      - "**/*.sql"
+      - "**/*.html"
+      - "**/*.json"
+      - "**/*.yml"
+      - "**/*.yaml"
+      - ".github/workflows/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: krim-rpc-source-scan-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    name: Scan tracked source for RPC and endpoint dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact commit
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Scan repository without printing source contents
+        shell: bash
+        run: |
+          python3 <<'PY'
+          import json, re
+          from pathlib import Path
+
+          extensions = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".sql", ".html", ".json", ".yml", ".yaml"}
+          excluded = {".git", "node_modules", "vendor", "dist", "build", ".next", "coverage"}
+          patterns = {
+              "supabase_rpc_call": re.compile(r"\.rpc\s*\(", re.I),
+              "supabase_functions_invoke": re.compile(r"\.functions\.invoke\s*\(", re.I),
+              "private_schema_reference": re.compile(r"\.schema\s*\(\s*['\"]private['\"]\s*\)", re.I),
+              "legacy_payment_provider": re.compile(r"cashfree|razorpay", re.I),
+              "refund_execution": re.compile(r"execute-razorpay-refund|claim_razorpay_refund_execution", re.I),
+              "high_risk_helper": re.compile(
+                  r"krim_market_country_operational|krim_partner_capability_covers_shipment|"
+                  r"krim_partner_compliance_is_current|krim_warehouse_org_eligible|"
+                  r"krim_user_has_active_partner_assignment", re.I),
+              "legacy_dispatch_or_delivery": re.compile(
+                  r"shipment_dispatches|sync_shipment_status_from_dispatch|"
+                  r"krim_dispatch_shipment|krim_internal_dispatch_assigned_shipment", re.I),
+          }
+
+          findings = []
+          scanned = 0
+          for path in Path(".").rglob("*"):
+              if not path.is_file() or path.suffix.lower() not in extensions:
+                  continue
+              if any(part in excluded for part in path.parts):
+                  continue
+              try:
+                  text = path.read_text(encoding="utf-8", errors="ignore")
+              except OSError:
+                  continue
+              scanned += 1
+              for line_no, line in enumerate(text.splitlines(), 1):
+                  for label, regex in patterns.items():
+                      if regex.search(line):
+                          findings.append({
+                              "path": path.as_posix(),
+                              "line": line_no,
+                              "category": label
+                          })
+
+          findings.sort(key=lambda x: (x["path"], x["line"], x["category"]))
+          report = {
+              "scanner": "KRIM RPC and Endpoint Source Dependency Scan",
+              "scope": "checked-out repository source files",
+              "source_files_scanned": scanned,
+              "finding_count": len(findings),
+              "findings": findings,
+              "limitations": [
+                  "A textual match is a lead, not proof of a runtime call.",
+                  "Dynamic RPC names, generated code, external repositories, deployed bundles not stored here, and remote configuration may be missed.",
+                  "No source lines or secret values are copied into the report."
+              ]
+          }
+          Path("krim-rpc-source-scan.json").write_text(json.dumps(report, indent=2) + "\n")
+          lines = [
+              "# KRIM RPC and Endpoint Source Dependency Scan",
+              "",
+              f"- Source files scanned: **{scanned}**",
+              f"- Textual findings: **{len(findings)}**",
+              "- Scan is read-only; no database, deployment, permission, or application changes were made.",
+              "- Findings contain file paths, line numbers and categories only; source contents are intentionally omitted.",
+              "",
+              "## Findings",
+              "",
+              "| File | Line | Category |",
+              "|---|---:|---|"
+          ]
+          lines += [f"| `{x['path']}` | {x['line']} | `{x['category']}` |" for x in findings]
+          lines += [
+              "",
+              "## Interpretation and limitations",
+              "",
+              "A match is a review lead, not proof of a live call. Dynamic names, generated code, external repositories, deployed bundles absent from this checkout, and remote configuration may be missed. Use call-chain and runtime evidence before changing grants or retiring endpoints."
+          ]
+          Path("krim-rpc-source-scan.md").write_text("\n".join(lines) + "\n")
+          print(f"Scanned {scanned} source files; recorded {len(findings)} textual findings.")
+          PY
+
+      - name: Inventory literal RPC and Edge Function names
+        shell: bash
+        run: |
+          python3 scripts/krim-rpc-callsite-inventory.py
+
+      - name: Publish scan summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -f krim-rpc-source-scan.md ]; then
+            cat krim-rpc-source-scan.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Source scan did not produce a report." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload scan reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: krim-rpc-source-scan-${{ github.run_id }}
+          path: |
+            krim-rpc-source-scan.md
+            krim-rpc-source-scan.json
+            krim-rpc-callsite-inventory.md
+            krim-rpc-callsite-inventory.json
+          if-no-files-found: warn
+          retention-days: 14

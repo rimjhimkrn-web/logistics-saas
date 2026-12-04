@@ -1,0 +1,45 @@
+name: KRIM Atomic Shipment Creation Contract Harness
+
+on:
+  push:
+    branches:
+      - "audit/dispatch-identity-migration-reconstruction-2026-12-01"
+    paths:
+      - "tests/shipment-creation/**"
+      - ".github/workflows/krim-shipment-creation-contract-harness.yml"
+  pull_request:
+    paths:
+      - "tests/shipment-creation/**"
+      - ".github/workflows/krim-shipment-creation-contract-harness.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shipment-creation-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: krim_shipment_contract
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d krim_shipment_contract"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run synthetic atomic shipment-creation contract
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d krim_shipment_contract --no-psqlrc -v ON_ERROR_STOP=1 -f tests/shipment-creation/atomic-creation-contract.sql

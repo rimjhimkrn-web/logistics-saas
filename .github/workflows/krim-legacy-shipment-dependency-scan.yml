@@ -1,0 +1,46 @@
+name: KRIM Legacy Shipment Dependency Scan
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/krim-legacy-shipment-dependency-scan.py'
+      - '.github/workflows/krim-legacy-shipment-dependency-scan.yml'
+      - '**/*.html'
+      - '**/*.js'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.sql'
+  push:
+    branches:
+      - 'audit/dispatch-identity-migration-reconstruction-2026-12-01'
+    paths:
+      - 'scripts/krim-legacy-shipment-dependency-scan.py'
+      - '.github/workflows/krim-legacy-shipment-dependency-scan.yml'
+      - '**/*.html'
+      - '**/*.js'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.sql'
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build read-only source dependency inventory
+        run: python scripts/krim-legacy-shipment-dependency-scan.py
+      - name: Upload sanitized inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: krim-legacy-shipment-dependency-inventory
+          path: |
+            krim-legacy-shipment-dependency-inventory.json
+            krim-legacy-shipment-dependency-inventory.md
+          retention-days: 14
