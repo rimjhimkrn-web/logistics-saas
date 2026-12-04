@@ -34,11 +34,12 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
+    const token = authorization.replace(/^Bearer\\s+/i, "").trim();
     const userClient = createClient(url, anonKey, {
-      global: { headers: { Authorization: authorization } },
       auth: { persistSession: false, autoRefreshToken: false }
     });
-    const { data: authData, error: authError } = await userClient.auth.getUser();
+    // Pass the bearer token explicitly: this client has no persisted browser session.
+    const { data: authData, error: authError } = await userClient.auth.getUser(token);
     const user = authData?.user;
     if (authError || !user) return response(401, { ok: false, error: "Invalid or expired session" }, requestId);
 
