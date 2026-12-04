@@ -661,3 +661,17 @@ The Supabase migration inventory endpoint was also re-read for both projects on 
 This confirms the currently exposed migration histories are fully divergent at the version-string level. It is an inventory comparison, not proof that every live object is absent from one environment or that every migration was applied exactly as its filename suggests. It also does not resolve the original trigger creator. Do not reset, rebase, replay, or reconcile either environment from these counts alone.
 
 The evidence now establishes a Production `pg_dump` connection in the export window and the exact export→bootstrap artifact lineage, but still does not establish object-level inclusion of the overbooking trigger in the expired encrypted artifact. The live trigger remains unattributed. No database writes, DDL, migration operations, deployment, artifact download/decryption, or merge were performed.
+
+
+## Database-side audit instrumentation inventory — 2026-12-04
+
+Read-only catalog inventory was run against Production and Staging:
+
+- Neither database returned an installed extension matching `pgaudit` or another audit-named extension.
+- Neither returned a custom event trigger dedicated to auditing DDL. The listed event triggers are platform/extension hooks such as RLS enforcement and PostgREST schema-cache refresh/drop handling.
+- Both contain `auth.audit_log_entries` and `public.krim_audit_events`; these are application/auth audit relations and are not evidence of a PostgreSQL DDL audit stream for arbitrary schema changes.
+- Production and Staging event-trigger inventories differ by the Production-only `ensure_rls` hook; this is not a DDL attribution trail for the overbooking trigger.
+
+This explains why the available operational logs and the inspected database audit relations have not yielded the original trigger creator. It does not prove that no external platform-level audit record exists. The next viable provenance source is the Supabase organization/project audit history or deployment tooling records retained outside the database. Until those are available, preserve the explicit status: trigger creator and original creation time are unknown.
+
+No database state was changed; catalog reads only.
