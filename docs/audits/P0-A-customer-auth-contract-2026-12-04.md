@@ -94,3 +94,16 @@ A second read-only inspection reviewed the current RLS policies and constraints 
 - `krim_audit_events`: RLS enabled; authenticated SELECT is limited to events where the caller is the actor. No authenticated INSERT policy was found.
 
 **Design implication:** a secure customer-registration routine must remain a narrowly scoped privileged transaction, but it must bind all writes to the verified caller identity and validate the requested account type and input. It must not rely on browser-side direct inserts into organization or membership tables. Separate consent categories cannot be introduced by application code alone while the current database CHECK constraint rejects them; schema and consent policy design must be reviewed together.
+
+### Platform-admin route contract inspection
+
+The deployed `global-admin-control` Edge Function (active, JWT verification enabled) provides a current pattern for privileged identity checks:
+
+- Requires a Bearer token and independently calls `auth.getUser()` using a user-scoped client.
+- Uses a server-side service-role client only after the caller identity has been verified.
+- Resolves active platform roles from `krim_user_role_assignments` joined to `krim_security_roles`.
+- The protected admin control plane separately requires AAL2 and verifies `platform_admin` / `platform_superadmin` roles.
+
+The missing `krim-auth-workspace-route` should be a narrow read-only resolver, not an admin action endpoint. To preserve the existing login contract it must return a successful, non-sensitive result for ordinary authenticated users (for example, `{ok:true,is_platform_admin:false}`), and identify platform admins only from active backend role assignments—not user-editable metadata. It must not require AAL2 before the login page has a chance to route admins through authenticator enrollment/challenge. The final admin page and every admin operation must continue to enforce AAL2 independently.
+
+This resolves the design for the missing route check, but it does not fix customer organization provisioning or the absent signup trigger.
