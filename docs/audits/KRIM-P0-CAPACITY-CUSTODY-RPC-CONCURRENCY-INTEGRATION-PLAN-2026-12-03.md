@@ -460,3 +460,31 @@ The trigger fires on INSERT and UPDATE of the six listed columns, but not on UPD
 - The original migration creator for the overbooking trigger and base table DDL remains unattributed. The exact dependency closure is still incomplete.
 
 No live rows were selected, and no SQL writes, DDL, migrations, deployments, or merges were performed.
+
+
+## Capacity reservation metadata-writer inventory and trigger provenance — 2026-12-04
+
+### Bounded repository writer review
+
+Reviewed the capacity-specific migration chain around initial reservation creation, authorization/idempotency hardening, lifecycle release, overlapping-trip-window rewrite, resource-locking rewrite, exact-leg capability and exact-route-lane guards, plus the capacity resource admin review workflow.
+
+Within those reviewed migrations:
+- The reservation RPC creates the reservation row with `planned_departure` and `planned_arrival` in the initial INSERT metadata.
+- The later RPC rewrites reviewed do not add an UPDATE path that changes those two reservation metadata keys on an existing active reservation.
+- The lifecycle triggers update reservation status/release timestamps/reason; they do not alter the planned interval metadata.
+- The admin resource-review RPC updates resource and availability metadata, not reservation metadata.
+- The binding RPC path updates capacity-binding metadata, not reservation metadata.
+
+This bounded review did not find an existing application writer that changes only reservation planned-interval metadata. It is not a repository-wide proof: other SQL migrations, Edge Functions, server code, service-role scripts or future direct database writers still need a complete inventory. Consequently the `UPDATE OF` trigger-column observation remains conditional rather than a confirmed exploitable gap.
+
+### Trigger provenance remains unresolved
+
+The capacity-specific migrations reviewed do not create the live `private.krim_guard_capacity_resource_overbooking()` function or its trigger. The later `20261115173000_reserve_future_capacity_by_overlapping_trip_window.sql` assumes the function already exists and rewrites its definition dynamically using guarded string replacement. The initial reservation RPC migrations create the reservation RPC and lifecycle release trigger, but do not establish the overbooking trigger's original creator.
+
+This narrows the provenance gap: the live overbooking function/trigger is an existing database object not attributable to the reviewed capacity migration files. The checked-in repository's base DDL/source creator is still not identified. Do not treat the dynamic rewrite migration as the creator and do not synthesize a replacement migration from the live definition.
+
+### Verification status
+
+The eight PR checks for commit `f221269e9385954ae531ba0d7fe5d7003f76f874` were observed after completion: five workflows succeeded, and the three disposable driver SQL fixture workflows were still running at the first status sample. One of those subsequently completed successfully. This does not validate the capacity/custody RPC concurrency scenarios, which have not yet been executed.
+
+No live rows were selected or changed during this step. No SQL writes, DDL, migrations, deployments, or merges were performed.
