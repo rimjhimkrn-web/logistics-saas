@@ -1,6 +1,8 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
+const REQUIRED_POLICY_VERSION = "2026-11-15";
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-request-id",
@@ -57,6 +59,26 @@ Deno.serve(async (req: Request) => {
     const serviceClient = createClient(url, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false }
     });
+
+    // Consent must be enforced at this privileged boundary, not only by the
+    // browser login flow. A caller can invoke an authenticated Edge Function
+    // directly and must not be able to bypass the consent step.
+    const { data: consentEvents, error: consentError } = await serviceClient
+      .from("krim_user_consent_events")
+      .select("id")
+      .eq("user_id", user.id)
+      .eq("consent_type", "terms_and_privacy")
+      .eq("granted", true)
+      .eq("policy_version", REQUIRED_POLICY_VERSION)
+      .limit(1);
+    if (consentError) {
+      console.error("Customer provisioning consent check failed:", consentError.message);
+      return response(503, { ok: false, error: "CONSENT_STATUS_UNAVAILABLE" }, requestId);
+    }
+    if (!consentEvents?.length) {
+      return response(403, { ok: false, error: "CURRENT_TERMS_AND_PRIVACY_ACCEPTANCE_REQUIRED" }, requestId);
+    }
+
     const { data: assignments, error: roleError } = await serviceClient
       .from("krim_user_role_assignments")
       .select("is_active,krim_security_roles!inner(role_code)")
