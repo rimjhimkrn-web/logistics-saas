@@ -529,3 +529,18 @@ The current PR branch's recursive tree is complete and lists 364 migration SQL f
 The earliest currently attributed capacity reservation feature commit is not the origin of the overbooking trigger. Its parent is a preceding UI/control-centre commit chain, and those diffs do not explain the database trigger. The current GitHub commit search does not establish the complete database-object history. Deleted/renamed file history and any manual or out-of-band database deployment remain unverified.
 
 No Production or Staging database changes were made. Continue scanning the remaining migration blobs and then correlate with any available database migration/deployment audit records. Do not reconstruct or deploy trigger DDL.
+
+
+## Complete checked-in migration SQL scan for overbooking-trigger provenance — 2026-12-04
+
+The recursive Git tree for the PR branch was complete (not truncated) and contained 364 files under `supabase/migrations/` ending in `.sql`. The content scan has now covered all 364 migration blobs in batches, checking for the live function and trigger identifiers, `overbooking_allowed`, capacity-reservation references, and capacity-related trigger creation patterns.
+
+**Result:** No migration in this checked-in 364-file set was found to create `private.krim_guard_capacity_resource_overbooking()` or `trg_krim_guard_capacity_resource_overbooking`. The only direct function-name match was the known `20261115173000_reserve_future_capacity_by_overlapping_trip_window.sql`, which reads the existing function definition via `pg_get_functiondef(...)` and performs guarded dynamic replacements. It is a rewrite, not the original creator. Other capacity matches are the known reservation RPC/release triggers, custody/dispatch references, indexes, and reservation accounting logic.
+
+This is a complete content scan of the migration SQL files present in this branch's recursive tree at this commit, not a proof that no creator ever existed. It does not cover deleted files no longer in the tree, older unreachable commits, SQL executed manually or by external tooling, non-migration SQL files, Edge Functions or application code that might submit DDL, or another repository/branch. The earlier commit-chain check also did not identify a trigger-creator commit in the first visible capacity-feature history.
+
+### Updated provenance conclusion
+
+The live overbooking trigger remains **live but without a checked-in migration creator identified**. The current repository evidence makes an out-of-band/manual deployment, deleted or renamed historical migration, or a source outside this branch plausible explanations, but none is proven. To resolve provenance, next correlate Supabase migration ledger history, available database/audit logs and deployment automation, and inspect non-migration repository sources for dynamic DDL. Do not drop, recreate, or replay the trigger based on reconstructed source.
+
+No Production or Staging database changes were made.
