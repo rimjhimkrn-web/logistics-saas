@@ -640,3 +640,24 @@ This confirms that the available unified PostgreSQL operational log stream does 
 The Production trigger therefore remains **live but unattributed**. The Nov 17 Production-export → Staging-bootstrap lineage remains verified at the artifact level, but historical object-level inclusion and original Production creation remain unproven. A database audit extension/table, Supabase platform audit record, or deployment record with DDL attribution is still required to close provenance.
 
 No SQL was executed against either database; the log queries were read-only. No migrations, DDL, deployments, artifact downloads/decryption, or merges were performed.
+
+
+## Supavisor export-session corroboration and current migration inventory — 2026-12-04
+
+A second read-only log source was checked for Production on 2026-11-17:
+
+- `supavisor_logs` contains 92 records that day, from 07:51:27 to 11:20:41 UTC.
+- Around the historical schema-export execution, Supavisor records authenticated PostgreSQL sessions with `app_name = pg_dump` at approximately 11:17 UTC, with matching backend-authentication events.
+- This independently corroborates that a `pg_dump` client connected to Production during the export window. Supavisor connection logs do not expose the SQL DDL statements or prove which individual objects were included in the encrypted dump.
+- The available `auth_audit_logs` source contains account/factor authentication events, not database DDL attribution; it is not a substitute for a PostgreSQL DDL audit trail.
+
+The Supabase migration inventory endpoint was also re-read for both projects on 2026-12-04:
+
+- Production returned 561 migration versions.
+- Staging returned 163 migration versions.
+- Exact version intersection: 0.
+- Production-only versions: 561; Staging-only versions: 163.
+
+This confirms the currently exposed migration histories are fully divergent at the version-string level. It is an inventory comparison, not proof that every live object is absent from one environment or that every migration was applied exactly as its filename suggests. It also does not resolve the original trigger creator. Do not reset, rebase, replay, or reconcile either environment from these counts alone.
+
+The evidence now establishes a Production `pg_dump` connection in the export window and the exact export→bootstrap artifact lineage, but still does not establish object-level inclusion of the overbooking trigger in the expired encrypted artifact. The live trigger remains unattributed. No database writes, DDL, migration operations, deployment, artifact download/decryption, or merge were performed.
