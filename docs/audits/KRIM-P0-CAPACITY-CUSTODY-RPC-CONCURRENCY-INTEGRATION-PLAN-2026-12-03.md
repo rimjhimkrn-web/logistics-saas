@@ -419,3 +419,44 @@ This recovers the live Production and Staging function bodies and confirms they 
 The trigger's exact live body is now available as a reviewed candidate for a hash-pinned disposable fixture, but the fixture remains blocked until the base table/index/constraint/trigger dependency closure and the exact reservation RPC source chain are reconciled. Do not substitute this live body into an unversioned fixture and call it repository-derived. Keep Production and Staging fixtures separately identified, and do not write to either live project.
 
 No SQL writes, DDL, migrations, deployments, or merges were performed.
+
+
+## Read-only Production ↔ Staging capacity schema comparison — 2026-12-04
+
+A second catalog pass retrieved exact live function/trigger definitions and compared columns, constraints and indexes for the five capacity-path tables in Production and Staging. No application rows were selected and no database writes were executed.
+
+### Confirmed matching overbooking trigger
+
+The full `private.krim_guard_capacity_resource_overbooking()` definition was retrieved from both environments. It is identical (MD5 `fcb84a02da2f869127d6838eaceb1132`), SECURITY DEFINER, and configured with an empty search_path. The same `BEFORE INSERT OR UPDATE OF capacity_availability_id, organization_id, requested_capacity, capacity_unit, status, hold_expires_at` trigger is attached to `public.krim_capacity_reservations` in both.
+
+The trigger validates finite positive quantity, disabled overbooking overrides, partner ownership, resource and availability approval, valid future planned departure/arrival, resource/availability/booking windows, matching units, and aggregate active reservations for the same physical resource across availability rows. It locks the selected resource and availability rows and excludes expired holds. Existing reservations with absent/invalid planned interval metadata are conservatively counted as overlapping.
+
+### Material live schema differences
+
+The five-table catalog comparison found material differences, particularly in reservation and binding referential integrity:
+
+| Object | Production | Staging |
+|---|---|---|
+| `krim_capacity_reservations` | Has FK to capacity commitment; lacks composite FK to availability+organization and shipment leg+shipment. | Has both composite FKs in addition to commitment FK. |
+| `krim_capacity_reservations` identity indexes | Has global and organization-scoped idempotency unique indexes; lacks composite reservation identity indexes. | Has both idempotency indexes plus `(id, shipment_id, shipment_leg_id)` and `(id, shipment_id, shipment_leg_id, organization_id)` unique indexes. |
+| `krim_capacity_leg_bindings` | Has individual FKs to reservation, availability, shipment and leg; unique index on `shipment_leg_id` across all statuses. | Adds composite reservation/shipment/leg and shipment/leg FKs; adds composite identity indexes; replaces the all-status leg unique index with a partial unique index for active statuses. |
+| `krim_partner_capacity_availability` | No unique composite `(id, organization_id)` index in the inspected catalog. | Has `uq_krim_capacity_availability_org_identity` on `(id, organization_id)`. |
+| `krim_capacity_resources`, `krim_network_lanes` | Inspected columns, constraints and indexes match Staging. | Inspected columns, constraints and indexes match Production. |
+
+Both environments' inspected availability definitions have a nullable `capacity_resource_id` and no FK constraint to `krim_capacity_resources` in the catalog output. This is recorded as an integrity dependency to review, not automatically a defect: the application may enforce it through RPCs/triggers or intentional lifecycle semantics.
+
+The production reservation table also has both `uq_krim_capacity_reservation_idempotency` (organization-scoped) and `uq_krim_capacity_reservations_idempotency_key` (global) unique partial indexes. The global index supersedes the weaker namespace for uniqueness but both remain present. Staging has the same pair.
+
+### Trigger-column coverage observation
+
+The trigger fires on INSERT and UPDATE of the six listed columns, but not on UPDATE of `metadata` alone. Since planned departure/arrival are read from `NEW.metadata`, any workflow that changes only those metadata keys after a reservation is active would not invoke this guard. The reviewed reservation RPC sets the planned interval on reservation creation; this observation is therefore a conditional coverage gap to check against all metadata update paths, not a confirmed exploitable path. Add an explicit test for metadata-only interval mutation and inventory every writer before proposing a trigger change.
+
+### Fixture and reconciliation consequences
+
+- Production and Staging are **not equivalent capacity schemas**, even though the overbooking trigger body matches.
+- The Staging composite foreign keys and active-binding uniqueness semantics materially alter accepted/rejected rows and lifecycle behavior. A single shared fixture cannot represent both environments.
+- Keep separate, hash-pinned Production and Staging disposable fixtures. Record all constraints/indexes exactly; do not copy constraints from one environment to the other.
+- Before any remediation, identify the source migrations and inspect existing data compatibility. Do not add/remove constraints, replay migrations, or synchronize schemas from this audit.
+- The original migration creator for the overbooking trigger and base table DDL remains unattributed. The exact dependency closure is still incomplete.
+
+No live rows were selected, and no SQL writes, DDL, migrations, deployments, or merges were performed.
