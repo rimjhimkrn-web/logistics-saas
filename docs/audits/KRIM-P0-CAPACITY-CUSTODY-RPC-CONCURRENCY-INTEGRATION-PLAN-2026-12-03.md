@@ -574,3 +574,24 @@ No non-migration SQL file contains the live capacity overbooking function, trigg
 This independently confirms the checked-in non-migration SQL inventory at the inspected PR head. Combined with the complete 364-file migration scan, all 380 SQL files present in that tree have been checked. This does not cover deleted/unreachable Git history, other branches or repositories, manual SQL, external tooling, non-SQL application code, or Supabase audit/deployment records. The live trigger remains UNATTRIBUTED; migration reconciliation remains blocked pending historical/deployment evidence.
 
 No Production or Staging database writes, DDL, migrations, deployments, or merges were performed.
+
+
+## Exact Production schema-export → Staging bootstrap lineage recovered — 2026-12-04
+
+The historical GitHub Actions run records and job logs now establish one exact Production-to-Staging schema-copy chain:
+
+1. **Production schema export:** workflow run 44072524850, run #19, `KRIM encrypted schema-only export`; event `push`; branch `mobile/krim-partner-app`; source commit `817ca6c65a0526bf03db71d29906a97acc982dd4`; started 2026-11-17 11:16:29 UTC and completed successfully at 11:18:49 UTC. Its job log confirms the Production database URI-format check passed, `supabase db dump --schema public,private,krim_internal,graphql_public` completed, the data-statement and credential-pattern checks passed, and encrypted artifact `krim-schema-export-encrypted` (artifact ID `14323377203`, 3,372,129 bytes) was uploaded. The ZIP SHA-256 shown in the export and bootstrap logs is `b5ce945cf79be4888c7e4f374689426f3d9865112c32887dff90dd5755d05d4a`.
+2. **Staging bootstrap:** workflow run 44072877969, run #11, `KRIM staging schema-only bootstrap`; event `workflow_run`; started 2026-11-17 11:18:51 UTC and completed successfully at 11:48:39 UTC. Its job log explicitly shows it downloaded artifact ID `14323377203` from the exact source run, verified the ZIP digest, passed schema-only/credential checks, checked that the four target application schemas were empty, then applied the SQL in one transaction. The transaction committed. Post-import counts reported **397 application tables and 502 routines**.
+3. The bootstrap workflow log states that production rows, auth users, storage objects, Vault secrets, and provider credentials were not copied. The imported schemas were `public`, `private`, `krim_internal`, and `graphql_public`; Supabase-managed `auth` and `storage` schemas were not part of this workflow's export scope.
+
+### Provenance conclusion and limits
+
+This is now verified evidence that the current Staging project's application-schema baseline was bootstrapped from a schema-only Production export on 2026-11-17, rather than being independently reconstructed solely from the checked-in migrations. This provides a strong, documented explanation for why an object can exist in Staging even when the current repository migration inventory or Staging migration ledger does not attribute its creation.
+
+Because the export schema dump itself is encrypted, expired, and was not decrypted or re-imported for this audit, the workflow logs alone do **not** prove that the specific capacity-overbooking function/trigger was present in the 2026-11-17 dump. They also do not identify the original Production creator or when that object first entered Production. The best-supported hypothesis is that Staging inherited the trigger from Production during this bootstrap; confirm by locating a retained contemporaneous schema manifest/export or historical catalog evidence. Keep the live trigger classified as **Production-origin-unattributed; Staging bootstrap lineage verified** until that object-level confirmation is obtained.
+
+Two later Staging-bootstrap workflow runs (#12 and #13, 2026-11-30) were skipped, not applied. Their logs/status do not supersede the successful Nov 17 bootstrap lineage.
+
+### Safety and next evidence
+
+No artifact was downloaded or decrypted for this audit, no database was queried or changed in this step, and no workflow was dispatched. Next, correlate any retained Nov 17 Production schema manifest/catalog evidence with the live function fingerprint and trigger attachment; separately inspect available Supabase migration/audit history for the original Production DDL event. Do not replay migrations or recreate the trigger.
