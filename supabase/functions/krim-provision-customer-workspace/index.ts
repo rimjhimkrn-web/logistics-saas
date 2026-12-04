@@ -3,23 +3,41 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const REQUIRED_POLICY_VERSION = "2026-11-15";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-request-id",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Cache-Control": "no-store"
-};
+const allowedOrigins = new Set([
+  "https://krim-staging.pages.dev",
+  "https://rimjhimkrn-web.github.io"
+]);
+
+function corsHeadersFor(req: Request) {
+  const origin = req.headers.get("Origin");
+  const headers: Record<string, string> = {
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-request-id",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Cache-Control": "no-store",
+    "Vary": "Origin"
+  };
+  if (origin && allowedOrigins.has(origin)) {
+    headers["Access-Control-Allow-Origin"] = origin;
+  }
+  return headers;
+}
 
 function response(status: number, body: Record<string, unknown>, requestId: string) {
   return new Response(JSON.stringify({ ...body, request_id: requestId }), {
     status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" }
+    headers: { ...corsHeadersFor(req), "Content-Type": "application/json" }
   });
 }
 
 Deno.serve(async (req: Request) => {
   const requestId = req.headers.get("x-request-id") || crypto.randomUUID();
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method === "OPTIONS") {
+    const origin = req.headers.get("Origin");
+    if (origin && !allowedOrigins.has(origin)) {
+      return new Response("Origin not allowed", { status: 403, headers: { "Vary": "Origin" } });
+    }
+    return new Response("ok", { headers: corsHeadersFor(req) });
+  }
   if (req.method !== "POST") return response(405, { ok: false, error: "POST required" }, requestId);
 
   const authorization = req.headers.get("Authorization") || "";
