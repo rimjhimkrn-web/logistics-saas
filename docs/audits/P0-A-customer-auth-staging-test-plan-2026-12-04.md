@@ -102,3 +102,15 @@ The event is deliberately a combined Terms-and-Privacy acceptance because the cu
 - This records one combined Terms-and-Privacy event; separate consent types are not represented.
 - The policy version is tied to the currently visible page update date, but the legal documents still carry a draft/review caveat. Legal review and a controlled policy-versioning process remain required before paid/live operations.
 - Browser-level tests against staging RLS and actual email confirmation are still pending. Source parsing is not an integration test.
+
+
+## Mandatory legal publication gate
+
+The current `terms.html` explicitly labels itself a structured business-terms draft for operational review, and `privacy.html` says its live data flows, processors, retention periods, privacy contact and cross-border transfers still require verification. Therefore:
+- The new consent page and consent-event implementation are staging/source preparation only.
+- Do not present the current documents as final contractual terms or a completed privacy-compliance programme.
+- Do not enable public customer registration, paid bookings, or live onboarding based solely on this technical consent implementation.
+- Before a production release, obtain legal review, finalize the legal operator/contracting-party language and applicable jurisdiction, verify actual data processors and cross-border transfers, publish controlled final document versions, and align the stored policy version with those approved documents.
+- Re-run consent tests against the final version and preserve evidence of the exact policy version accepted.
+
+This is a release blocker, not merely a documentation suggestion.
