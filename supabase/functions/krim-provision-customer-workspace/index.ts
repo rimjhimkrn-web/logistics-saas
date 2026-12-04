@@ -34,7 +34,7 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const token = authorization.replace(/^Bearer\\s+/i, "").trim();
+    const token = authorization.replace(/^Bearer\s+/i, "").trim();
     const userClient = createClient(url, anonKey, {
       auth: { persistSession: false, autoRefreshToken: false }
     });
