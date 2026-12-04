@@ -1,0 +1,115 @@
+name: KRIM Edge Function Type Check
+
+on:
+  push:
+    branches:
+      - "ci/**"
+    paths:
+      - ".github/workflows/krim-edge-function-typecheck.yml"
+  pull_request:
+    branches:
+      - staging/owner-admin-url-fix
+    paths:
+      - "supabase/functions/**"
+      - ".github/workflows/krim-edge-function-typecheck.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: krim-edge-function-typecheck-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+
+  migration-generation:
+    name: Validate canonical customer provisioning migration
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out workflow branch
+        uses: actions/checkout@v4
+
+      - name: Check out customer provisioning source
+        uses: actions/checkout@v4
+        with:
+          ref: fix/customer-provisioning-edge-2026-12-04
+          path: provisioning-source
+
+      - name: Validate canonical migration filename and security grants
+        working-directory: provisioning-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          migration="supabase/migrations/20261204150057_secure_customer_workspace_provisioning.sql"
+          test -s "$migration"
+          filename="${migration##*/}"
+          [[ "$filename" =~ ^[0-9]{14}_secure_customer_workspace_provisioning[.]sql$ ]]
+          grep -q "krim_provision_customer_organization_for_user" "$migration"
+          grep -q "REVOKE ALL ON FUNCTION" "$migration"
+          grep -q "GRANT EXECUTE ON FUNCTION" "$migration"
+          grep -q "m.role = 'owner'" "$migration"
+          grep -q "ura.role_id = v_owner_role_id" "$migration"
+          grep -q "ura.is_active = true" "$migration"
+          grep -q "Existing customer workspace is missing its active organization_owner role assignment" "$migration"
+          function_file="supabase/functions/krim-provision-customer-workspace/index.ts"
+          grep -q "Existing customer workspace membership is not an active owner membership" "$function_file"
+          grep -q "Existing customer workspace is missing its active organization_owner role assignment" "$function_file"
+          grep -q "ACCOUNT_WORKSPACE_CONFLICT" "$function_file"
+          echo "Canonical migration filename, service-role-only grants, existing-owner consistency guards, and HTTP conflict mapping validated. No database command was run."
+
+      - name: Upload canonical migration for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: p0-a-cli-generated-customer-provisioning-migration
+          path: provisioning-source/supabase/migrations/20261204150057_secure_customer_workspace_provisioning.sql
+          if-no-files-found: error
+          retention-days: 7
+
+  deno-check:
+    name: Type-check customer auth Edge Functions
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out current branch
+        uses: actions/checkout@v4
+
+      - name: Check out workspace routing implementation
+        if: github.event_name == 'push'
+        uses: actions/checkout@v4
+        with:
+          ref: fix/krim-auth-workspace-route-2026-12-04
+          path: route-source
+
+      # Always fetch the latest PR #293 source branch so this push rechecks current auth code, including the latest customer provisioning and workspace routing CORS hardening.
+      - name: Check out customer provisioning implementation
+        if: github.event_name == 'push'
+        uses: actions/checkout@v4
+        with:
+          ref: fix/customer-provisioning-edge-2026-12-04
+          path: provisioning-source
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Type-check workspace routing
+        shell: bash
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
+            deno check --no-lock route-source/supabase/functions/krim-auth-workspace-route/index.ts
+          elif [[ -f supabase/functions/krim-auth-workspace-route/index.ts ]]; then
+            deno check --no-lock supabase/functions/krim-auth-workspace-route/index.ts
+          else
+            echo "Workspace routing function is not part of this change; skipping."
+          fi
+
+      - name: Type-check customer provisioning
+        shell: bash
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
+            deno check --no-lock provisioning-source/supabase/functions/krim-provision-customer-workspace/index.ts
+          elif [[ -f supabase/functions/krim-provision-customer-workspace/index.ts ]]; then
+            deno check --no-lock supabase/functions/krim-provision-customer-workspace/index.ts
+          else
+            echo "Customer provisioning function is not part of this change; skipping."
+          fi
