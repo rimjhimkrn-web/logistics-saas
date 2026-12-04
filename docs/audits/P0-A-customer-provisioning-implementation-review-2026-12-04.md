@@ -68,3 +68,19 @@ These are catalog/data-count observations only. They do not prove the migration 
 - Edge Function deployment: not run.
 - Signup, email confirmation, login, MFA and RLS integration tests: not run.
 - Staging and production data: unchanged.
+
+
+## Customer consent recording — source implementation update
+
+The signup and login flow now records a durable combined `terms_and_privacy` event in `public.krim_user_consent_events`:
+- Immediate-session signup inserts the event only after Supabase has returned the authenticated user session and after the required checkbox was checked.
+- Email-confirmation signup does not treat `raw_user_meta_data.terms_accepted` as proof. After confirmation and sign-in, a dedicated consent page asks the user to review the Terms and Privacy Notice and affirmatively accept before workspace provisioning.
+- The browser inserts only for the signed-in user's own `user_id`; the existing RLS INSERT policy enforces `user_id = auth.uid()`.
+- The database supplies `created_at`; the required current policy version is `2026-11-15`.
+- Login checks for a current granted event before invoking customer workspace provisioning and fails closed on lookup errors or missing consent.
+
+Read-only staging inspection confirmed the consent table has `id`, `user_id`, `consent_type`, `granted`, `policy_version`, and database-defaulted `created_at`; its CHECK permits `terms_and_privacy`; and the authenticated INSERT policy is scoped to `auth.uid()`.
+
+The event is intentionally combined because the current form has one combined Terms-and-Privacy checkbox and the existing constraint permits one combined event. This is not separate consent for distinct purposes and does not establish legal sufficiency. The published legal pages currently describe themselves as drafts requiring legal review. No consent flow has yet been browser-tested against staging.
+
+The old `handle_new_customer()` function defined in migration `20261111190000` reads consent flags from mutable Auth user metadata. Read-only staging inspection found no attached trigger for it. The new browser flow does not rely on that function or metadata. Do not attach that old trigger without redesigning its consent behavior.
