@@ -544,3 +544,22 @@ This is a complete content scan of the migration SQL files present in this branc
 The live overbooking trigger remains **live but without a checked-in migration creator identified**. The current repository evidence makes an out-of-band/manual deployment, deleted or renamed historical migration, or a source outside this branch plausible explanations, but none is proven. To resolve provenance, next correlate Supabase migration ledger history, available database/audit logs and deployment automation, and inspect non-migration repository sources for dynamic DDL. Do not drop, recreate, or replay the trigger based on reconstructed source.
 
 No Production or Staging database changes were made.
+
+
+## Non-migration source and schema-bootstrap path review — 2026-12-04
+
+A targeted review was extended beyond the 364 migration files to checked-in SQL drafts/proposals, relevant GitHub Actions workflows, and selected Supabase Edge Functions.
+
+- The reviewed non-migration SQL drafts/proposals contained unrelated SaaS, driver authorization, shipment-gate, and partner-quote routines; no reference to the live overbooking function/trigger or capacity-reservation table was found in the checked set.
+- The reviewed Edge Functions call existing Supabase RPCs for payment, admin, AI, contact and tracking behavior. No DDL or direct creation of the live overbooking function/trigger was found in the inspected function set.
+- The checked workflow definitions do not show a routine `supabase db push` / migration-up deployment path for the capacity trigger.
+- An important separate mechanism exists: `.github/workflows/krim-schema-export.yml` exports a schema dump from the configured Production database, encrypts it, and stores an artifact; `.github/workflows/krim-staging-schema-bootstrap.yml` downloads an artifact from a specified source run, decrypts it, sanitizes it, and applies the SQL to Staging in a single transaction. This is a potential Production-to-Staging schema-copy path, not the original creator of the Production trigger.
+- The workflow source was inspected, but the specific run/artifact lineage that may have provisioned the current Staging trigger has not yet been correlated. The prior schema-export artifact noted in the audit had expired; do not assume it is the artifact used by the current Staging database.
+
+### Remaining attribution work
+
+1. Correlate the exact schema-export and staging-bootstrap run IDs, source run IDs, artifact names, timestamps, and commit SHAs if those run records remain available.
+2. Inspect Supabase project migration history and any available database/audit logs around the first observed creation time.
+3. Continue checking any remaining non-migration scripts or external automation only where there is evidence they can execute privileged DDL.
+
+This narrows the possible Staging provenance: schema bootstrap can explain a schema copy from Production to Staging if a matching run is verified, but it does not explain how the trigger first entered Production. No Production or Staging database writes were made.
