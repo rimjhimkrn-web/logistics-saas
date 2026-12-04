@@ -218,8 +218,12 @@ footer a:hover{color:#fff}
         if (company.length < 2) {
           throw new Error("Your account exists, but organization details are incomplete. Contact KRIM support; do not register again.");
         }
-        const rpc = metadataType === "partner" ? "krim_provision_partner_organization" : "krim_provision_customer_organization";
-        provision = await client.rpc(rpc, { p_legal_name: company });
+        if (metadataType === "customer") {
+          const result = await client.functions.invoke("krim-provision-customer-workspace", { body: { legal_name: company } });
+          provision = { error: result.error || (result.data?.ok === true ? null : new Error(result.data?.error || "Customer workspace setup failed")) };
+        } else {
+          provision = await client.rpc("krim_provision_partner_organization", { p_legal_name: company });
+        }
       }
       if (provision.error) {
         console.error("KRIM organization provisioning failed:", provision.error);
