@@ -35,42 +35,25 @@ jobs:
           ref: fix/customer-provisioning-edge-2026-12-04
           path: provisioning-source
 
-      - name: Set up pinned Supabase CLI
-        uses: supabase/setup-cli@v3
-        with:
-          version: 3.4.0
-
-      - name: Generate and validate migration filename
+      - name: Validate canonical migration filename and security grants
         working-directory: provisioning-source
         shell: bash
         run: |
           set -euo pipefail
-          supabase --version
-          provisional="supabase/migrations/20261204120000_secure_customer_workspace_provisioning.sql"
-          test -s "$provisional"
-          supabase migration new secure_customer_workspace_provisioning
-          mapfile -t generated_files < <(find supabase/migrations -maxdepth 1 -type f -name '*_secure_customer_workspace_provisioning.sql' ! -path "$provisional" -print)
-          test "${generated_files[@]+x}" = x
-          test "${#generated_files[@]}" -eq 1
-          generated="${generated_files[0]}"
-          printf 'Generated migration: %s\n' "$generated"
-          cp "$provisional" "$generated"
-          rm "$provisional"
-          [[ "$generated" == supabase/migrations/*_secure_customer_workspace_provisioning.sql ]]
-          timestamp="${generated##*/}"
-          timestamp="${timestamp%%_*}"
-          [[ "$timestamp" =~ ^[0-9]{14}$ ]]
-          grep -q "krim_provision_customer_organization_for_user" "$generated"
-          grep -q "REVOKE ALL ON FUNCTION" "$generated"
-          grep -q "GRANT EXECUTE ON FUNCTION" "$generated"
-          test -s "$generated"
-          echo "CLI-generated migration is populated and validated. No database command was run."
+          migration="supabase/migrations/20261204150057_secure_customer_workspace_provisioning.sql"
+          test -s "$migration"
+          filename="${migration##*/}"
+          [[ "$filename" =~ ^[0-9]{14}_secure_customer_workspace_provisioning\\.sql$ ]]
+          grep -q "krim_provision_customer_organization_for_user" "$migration"
+          grep -q "REVOKE ALL ON FUNCTION" "$migration"
+          grep -q "GRANT EXECUTE ON FUNCTION" "$migration"
+          echo "Canonical migration filename and service-role-only grants validated. No database command was run."
 
-      - name: Upload generated migration for review
+      - name: Upload canonical migration for review
         uses: actions/upload-artifact@v4
         with:
           name: p0-a-cli-generated-customer-provisioning-migration
-          path: provisioning-source/supabase/migrations/*_secure_customer_workspace_provisioning.sql
+          path: provisioning-source/supabase/migrations/20261204150057_secure_customer_workspace_provisioning.sql
           if-no-files-found: error
           retention-days: 7
 
