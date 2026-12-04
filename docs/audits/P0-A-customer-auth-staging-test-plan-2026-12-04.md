@@ -7,7 +7,7 @@ Status: preparation only — no migration, deployment, test account, or data wri
 
 ## Release prerequisites
 
-1. Recreate the provisional provisioning migration using the Supabase CLI in a controlled local environment. The currently committed migration filename was created through the GitHub Contents API and is not yet a CLI-generated migration.
+1. Verify the committed canonical provisioning migration `20261204150057_secure_customer_workspace_provisioning.sql`, generated with Supabase CLI 3.4.0 in GitHub Actions run `47360049248`. Its filename and security markers were revalidated in run `47361332128`. Review the SQL against the current staging schema and trigger behavior before any application.
 2. Review the generated migration against the current staging schema and trigger behavior. Preserve service-role-only execution and empty search_path.
 3. Deploy `krim-auth-workspace-route` and `krim-provision-customer-workspace` to staging with JWT verification enabled. Both functions independently validate the caller; do not expose service-role credentials.
 4. Verify the staging Auth settings: email confirmation mode, Site URL, and redirect allow-list. The callback URL must work on the staging host and GitHub Pages host as applicable.
@@ -65,9 +65,10 @@ Stop the test and do not proceed if:
 
 ## Current evidence status
 
-- Deno type-check for both Edge Functions: passed in GitHub Actions run `47319033478`.
+- Deno type-check for both Edge Functions, including the latest customer-provisioning CORS change: passed in GitHub Actions run `47361332128`.
+- Canonical migration filename/security-marker validation and artifact upload: passed in run `47361332128`.
 - Staging schema/catalog compatibility checks: passed for referenced columns, generated IDs, allowed values, owner role and audit source.
-- Migration execution: not run.
+- Migration execution: not run; the canonical CLI-generated file is committed to the draft PR branch but remains unapplied.
 - Edge Function deployment: not run.
 - Auth dashboard settings: not verified.
 - End-to-end tests: not run.
