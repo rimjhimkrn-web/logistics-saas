@@ -512,3 +512,20 @@ The live function and trigger exist in both databases, but their original DDL cr
 To close provenance, obtain a complete source-history search (including deleted/renamed migration files and prior branch history) and correlate it with Supabase migration history/audit logs or deployment records. If those records are unavailable, record the trigger as a live-but-unattributed object and keep migration reconciliation blocked. Do not drop, recreate, or copy the trigger based on a reconstructed definition.
 
 No production/staging writes, DDL, migrations, deployments, or merges were performed.
+
+
+## Git commit-history attribution check — 2026-12-04 follow-up
+
+GitHub commit metadata and diffs were checked for the capacity feature's earliest identifiable commits:
+- `7b0b0a840d82f47b0c9cae4625cb9b6edb8c76c1` (2026-11-04 10:20:55 UTC) adds the private capacity-resource review page only.
+- `b4381f226506db81dbe2a8fb1908a05fb69bfa95` (2026-11-04 10:20:59 UTC) adds its control-centre link only.
+- `949dd48068c04b64bd544031dde911531d8e64c2` (2026-11-04 10:23:03 UTC) adds `20261104102236_partner_assignment_capacity_reservation.sql`; its diff creates the reservation RPC and assignment-terminal release trigger, not the live resource-overbooking trigger.
+- `4746d4973fdc62bb8f1e68d84c241aa849c06b2c` (2026-11-04 10:30:16 UTC) adds private evidence requirements to the resource-registration RPC, not the overbooking trigger.
+
+The current PR branch's recursive tree is complete and lists 364 migration SQL files. Direct blob-content scanning has so far covered the first 195 of those 364 files, checking exact live function/trigger identifiers, `overbooking_allowed`, capacity reservation table references, and capacity-related trigger creation. No creator for `private.krim_guard_capacity_resource_overbooking()` or `trg_krim_guard_capacity_resource_overbooking` has been found in the scanned range. Matches are confined to the already known reservation RPC, release triggers, and capacity-consumption logic. This content scan is partial; it must not be described as a completed 364-file source scan.
+
+### Historical evidence boundary
+
+The earliest currently attributed capacity reservation feature commit is not the origin of the overbooking trigger. Its parent is a preceding UI/control-centre commit chain, and those diffs do not explain the database trigger. The current GitHub commit search does not establish the complete database-object history. Deleted/renamed file history and any manual or out-of-band database deployment remain unverified.
+
+No Production or Staging database changes were made. Continue scanning the remaining migration blobs and then correlate with any available database migration/deployment audit records. Do not reconstruct or deploy trigger DDL.
