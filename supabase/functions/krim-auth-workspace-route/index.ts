@@ -1,17 +1,27 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-request-id",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Cache-Control": "no-store"
-};
+const allowedOrigins = new Set([
+  "https://krim-staging.pages.dev",
+  "https://rimjhimkrn-web.github.io"
+]);
 
-function reply(status: number, body: unknown, requestId: string) {
+function corsHeadersFor(req: Request) {
+  const origin = req.headers.get("Origin");
+  const headers: Record<string, string> = {
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-request-id",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Cache-Control": "no-store",
+    "Vary": "Origin"
+  };
+  if (origin && allowedOrigins.has(origin)) headers["Access-Control-Allow-Origin"] = origin;
+  return headers;
+}
+
+function reply(status: number, body: unknown, requestId: string, req: Request) {
   return new Response(JSON.stringify({ ...body as Record<string, unknown>, request_id: requestId }), {
     status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" }
+    headers: { ...corsHeadersFor(req), "Content-Type": "application/json" }
   });
 }
 
@@ -19,15 +29,19 @@ Deno.serve(async (req: Request) => {
   const requestId = req.headers.get("x-request-id") || crypto.randomUUID();
 
   if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders });
+    const origin = req.headers.get("Origin");
+    if (origin && !allowedOrigins.has(origin)) {
+      return new Response("Origin not allowed", { status: 403, headers: { "Vary": "Origin" } });
+    }
+    return new Response("ok", { headers: corsHeadersFor(req) });
   }
   if (req.method !== "POST") {
-    return reply(405, { ok: false, error: "POST required" }, requestId);
+    return reply(405, { ok: false, error: "POST required" }, requestId, req);
   }
 
   const authorization = req.headers.get("Authorization");
   if (!authorization || !/^Bearer\s+\S+$/i.test(authorization)) {
-    return reply(401, { ok: false, error: "Authentication required" }, requestId);
+    return reply(401, { ok: false, error: "Authentication required" }, requestId, req);
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
@@ -35,7 +49,7 @@ Deno.serve(async (req: Request) => {
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!supabaseUrl || !anonKey || !serviceRoleKey) {
     console.error("Workspace route function is missing required server configuration.");
-    return reply(503, { ok: false, error: "Workspace verification is temporarily unavailable" }, requestId);
+    return reply(503, { ok: false, error: "Workspace verification is temporarily unavailable" }, requestId, req);
   }
 
   try {
@@ -46,7 +60,7 @@ Deno.serve(async (req: Request) => {
     });
     const { data: authData, error: authError } = await userClient.auth.getUser();
     if (authError || !authData.user) {
-      return reply(401, { ok: false, error: "Invalid authentication" }, requestId);
+      return reply(401, { ok: false, error: "Invalid authentication" }, requestId, req);
     }
 
     // Role data is read only after caller identity is verified. The service key
@@ -62,7 +76,7 @@ Deno.serve(async (req: Request) => {
 
     if (roleError) {
       console.error("Workspace route role lookup failed:", roleError.message);
-      return reply(503, { ok: false, error: "Workspace authorization could not be verified" }, requestId);
+      return reply(503, { ok: false, error: "Workspace authorization could not be verified" }, requestId, req);
     }
 
     const roleCodes = (assignments || [])
@@ -81,9 +95,9 @@ Deno.serve(async (req: Request) => {
     return reply(200, {
       ok: true,
       is_platform_admin: isPlatformAdmin
-    }, requestId);
+    }, requestId, req);
   } catch (error) {
     console.error("Workspace route verification failed:", error);
-    return reply(500, { ok: false, error: "Workspace verification failed" }, requestId);
+    return reply(500, { ok: false, error: "Workspace verification failed" }, requestId, req);
   }
 });
