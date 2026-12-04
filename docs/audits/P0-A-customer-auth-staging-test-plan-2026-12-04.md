@@ -11,10 +11,10 @@ Status: preparation only — no migration, deployment, test account, or data wri
 2. Review the generated migration against the current staging schema and trigger behavior. Preserve service-role-only execution and empty search_path.
 3. Deploy `krim-auth-workspace-route` and `krim-provision-customer-workspace` to staging with JWT verification enabled. Both functions independently validate the caller; do not expose service-role credentials.
 4. Verify the staging Auth settings: email confirmation mode, Site URL, and redirect allow-list. The callback URL must work on the staging host and GitHub Pages host as applicable.
-5. Resolve the consent evidence gap before treating registration as production-ready: the current signup form checkbox combines Terms and Privacy, and the inspected signup handler places acceptance flags in user metadata. It does not itself write a durable consent event. Do not claim consent is recorded until a server-validated, tamper-resistant event is stored and verified.
+5. Consent source checks now exist in the immediate-session signup, post-confirmation consent page, login recovery, and privileged provisioning Edge Function. The Edge Function independently requires a granted `terms_and_privacy` event for policy version `2026-11-15`; missing consent returns 403 and lookup errors return 503. Signup no longer stores consent flags in mutable Auth metadata. Still validate these paths with real staging Auth/RLS/browser integration tests; the combined Terms + Privacy event is not separate consent for each document and the legal pages remain subject to review.
 6. Keep production untouched. Use isolated test identities and non-real business details only.
 
-## Test cases and expected outcomes
+## 21 test cases and expected outcomes
 
 | ID | Scenario | Expected result |
 |---|---|---|
