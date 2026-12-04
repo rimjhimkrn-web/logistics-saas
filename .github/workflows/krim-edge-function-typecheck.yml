@@ -21,6 +21,55 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+
+  migration-generation:
+    name: Generate canonical customer migration with Supabase CLI
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out workflow branch
+        uses: actions/checkout@v4
+
+      - name: Check out customer provisioning source
+        uses: actions/checkout@v4
+        with:
+          ref: fix/customer-provisioning-edge-2026-12-04
+          path: provisioning-source
+
+      - name: Set up pinned Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: 3.4.0
+
+      - name: Generate and validate migration filename
+        working-directory: provisioning-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          supabase --version
+          provisional="supabase/migrations/20261204120000_secure_customer_workspace_provisioning.sql"
+          test -s "$provisional"
+          supabase migration new secure_customer_workspace_provisioning
+          generated="$(find supabase/migrations -maxdepth 1 -type f -name '*_secure_customer_workspace_provisioning.sql' ! -path "$provisional" -print)"
+          test -n "$generated"
+          test "$(printf '%s\\n' "$generated" | wc -l)" -eq 1
+          printf 'Generated migration: %s\\n' "$generated"
+          cp "$provisional" "$generated"
+          rm "$provisional"
+          [[ "$generated" =~ ^supabase/migrations/[0-9]{14}_secure_customer_workspace_provisioning\\.sql$ ]]
+          grep -q "krim_provision_customer_organization_for_user" "$generated"
+          grep -q "REVOKE EXECUTE" "$generated"
+          test -s "$generated"
+          echo "CLI-generated migration is populated and validated. No database command was run."
+
+      - name: Upload generated migration for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: p0-a-cli-generated-customer-provisioning-migration
+          path: provisioning-source/supabase/migrations/*_secure_customer_workspace_provisioning.sql
+          if-no-files-found: error
+          retention-days: 7
+
   deno-check:
     name: Type-check customer auth Edge Functions
     runs-on: ubuntu-latest
