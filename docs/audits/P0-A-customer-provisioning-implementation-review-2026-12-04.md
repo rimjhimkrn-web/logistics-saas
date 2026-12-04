@@ -41,3 +41,30 @@ When Supabase requires email confirmation, signup returns without a session and 
 ## Not done
 
 No migration has been applied, no Edge Function deployed, no auth setting changed, no test account created, and no staging/production data written. This branch is implementation code only and must not be treated as a live fix until CI and isolated staging integration tests pass.
+
+
+## Additional read-only staging schema verification — 2026-12-04
+
+Project: `qrpcivhdxobiaofppbkl` (KRIM Logistics Staging).
+
+Read-only catalog checks confirmed:
+- All referenced organization, membership, role-assignment and audit columns exist with compatible data types.
+- The four primary IDs used by the inserts are identity-generated.
+- `organization_type` permits `customer`; membership `role` permits `owner`; organization and membership `status` permit `active`.
+- `krim_security_roles` contains the `organization_owner` role (role ID 3 in the current staging catalog).
+- The audit source constraint permits `customer_onboarding`.
+- The migration's target audit columns and role assignment columns exist.
+- Existing organization-creation and membership-insertion triggers write their own generic audit events. The migration's explicit `customer.organization.provisioned` event is additional and preserves the verified user as `actor_user_id`; trigger-generated events use `auth.uid()`, which is not populated by the service-role-only invocation.
+
+A count query found no active customer/enterprise owner memberships in staging at the time of inspection, so there were no existing owner assignments to use as a recovery test fixture.
+
+These are catalog/data-count observations only. They do not prove the migration executes successfully or that the Edge Function works end to end. No test users or rows were created.
+
+## Current verification status
+
+- GitHub Actions Deno type-check for both customer-auth Edge Functions: passed (workflow run 47319033478).
+- Live staging schema/catalog compatibility checks: passed for the columns, identity generation, role code and allowed values listed above.
+- Migration application: not run.
+- Edge Function deployment: not run.
+- Signup, email confirmation, login, MFA and RLS integration tests: not run.
+- Staging and production data: unchanged.
