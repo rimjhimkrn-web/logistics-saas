@@ -595,3 +595,30 @@ Two later Staging-bootstrap workflow runs (#12 and #13, 2026-11-30) were skipped
 ### Safety and next evidence
 
 No artifact was downloaded or decrypted for this audit, no database was queried or changed in this step, and no workflow was dispatched. Next, correlate any retained Nov 17 Production schema manifest/catalog evidence with the live function fingerprint and trigger attachment; separately inspect available Supabase migration/audit history for the original Production DDL event. Do not replay migrations or recreate the trigger.
+
+
+## CI status and historical export-scope correction — 2026-12-04
+
+### Current PR-head verification
+At PR head `256937a5aed4b8b1424215891205de3c64a7a8b0`, all eight associated GitHub Actions workflow runs have now completed successfully:
+- Driver HTML Supabase dependency audit — run 158.
+- Actual dispatch-helper disposable PostgreSQL fixture — run 44.
+- Driver staging Supabase isolation contract — run 160.
+- Driver trip-event SQL proposal structure — run 83.
+- Static link audit — run 6793.
+- Driver trip-event contract harness — run 105.
+- Driver assignment identity PostgreSQL fixture — run 84.
+- Exact driver SQL disposable PostgreSQL fixture — run 80.
+
+These are passing checks for their stated scopes only. They do not exercise the actual capacity-reservation RPC or custody-transfer RPC under concurrent interleavings; those RPC-level concurrency tests remain outstanding. No new workflow was dispatched for this status check.
+
+### Correction: exact Nov 17 export schema scope
+A line-by-line review of the historical export workflow at source commit `817ca6c65a0526bf03db71d29906a97acc982dd4`, corroborated against the actual export job log for run `44072524850`, shows the executed command was:
+
+`supabase db dump --schema public,private,krim_internal`
+
+It did **not** request `graphql_public`. The prior section's statement that the export included `graphql_public` was inaccurate and is corrected here. The bootstrap workflow's post-import count queries covered four schemas (`public`, `private`, `krim_internal`, `graphql_public`), but that broader counting scope is not evidence that the export contained the fourth schema. The historical bootstrap job log confirms artifact verification, schema-only checks, transactional import, 397 application tables and 502 routines, and explicit exclusion of production rows, auth users, storage objects, Vault secrets and provider credentials.
+
+The exact artifact lineage remains verified: bootstrap run `44072877969` downloaded artifact `14323377203` from export run `44072524850` and verified its digest. Because the encrypted artifact has expired and was not decrypted for this audit, object-level presence of the overbooking trigger in that dump remains unproven. The relevant function is in the `private` schema and its trigger is attached to a `public` table in the current catalogs; both schemas were within the actual export scope. That increases plausibility that the trigger was inherited by Staging, but does not prove it was present in the historical dump.
+
+The export workflow at the historical source commit and the corresponding job log agree on the three-schema scope. No Production or Staging database writes, DDL, migrations, deployments, artifact downloads/decryption, or merges were performed.
