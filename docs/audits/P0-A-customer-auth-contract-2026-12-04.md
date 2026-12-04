@@ -1,0 +1,57 @@
+# P0-A customer authentication and organization provisioning — verified contract
+
+**Status:** investigation evidence only; no runtime code, database, deployment, or account changes.
+
+## Scope inspected
+
+- `auth/signup.html`
+- `auth/login.html`
+- `auth/auth-callback.html`
+- `config.js`
+- `supabase/migrations/20261115111500_harden_customer_and_partner_organization_provisioning.sql`
+- `supabase/migrations/20261111190000_record_customer_signup_terms_consent.sql`
+- `supabase/migrations/20261019020919_restrict_privileged_krim_rpc_to_authenticated.sql`
+
+## Confirmed findings
+
+1. **Signup has two different completion paths.** `auth/signup.html` calls Supabase `auth.signUp`. If email confirmation is required, it displays a success message and exits before creating the customer organization. If an immediate session is returned, it directly calls `krim_provision_customer_organization(p_legal_name)` from the browser. This means the path depends on the project's email-confirmation setting.
+2. **The email callback does not provision the customer workspace.** `auth/auth-callback.html` exchanges the confirmation code, reads `user_metadata.krim_account_type`, and redirects customer users to `auth/login.html?role=customer`. It does not call a trusted provisioning service.
+3. **Login depends on a missing route function in this branch.** `auth/login.html` invokes `krim-auth-workspace-route` before membership lookup. The corresponding `supabase/functions/krim-auth-workspace-route/index.ts` file is absent from the inspected staging branch. A failed invoke is treated as a hard sign-in failure.
+4. **The fallback provisioning path is inconsistent with the intended security boundary.** When a customer has no active membership, login calls `krim_provision_customer_organization` directly from the browser. This must only remain if the deployed database ACL explicitly grants authenticated execution and the function's own `auth.uid()`, organization, and idempotency checks are verified. Do not solve a privilege error by granting the routine to `anon` or by exposing the service-role key.
+5. **The existing provisioning routine is designed around caller identity.** The inspected SQL function derives `v_user_id := auth.uid()`, serializes per-user provisioning with an advisory transaction lock, reuses an existing active customer/enterprise organization, otherwise creates the organization, owner membership, role assignment, and audit event. A service-role-only Edge Function cannot simply call this routine with a service-role client and expect `auth.uid()` to identify the browser user.
+6. **Consent evidence is currently coarse-grained.** The inspected customer signup trigger records one `terms_and_privacy` event when metadata `terms_accepted=true`; it does not create distinct `terms`, `privacy`, and `data_processing` consent events. The form checkbox itself combines Terms and Privacy acceptance. The current trigger's version fallback is `2026-11-11`.
+7. **The inspected historical ACL migration is not proof of current ACL state.** It grants authenticated execution for `krim_provision_customer_organization(text)` and revokes anon/public, but live/staging database privileges may have changed in later migrations or manual operations. Re-read the current staging function privileges before modifying the frontend or writing an ACL migration.
+
+## Safe implementation contract
+
+- Keep all privileged secrets server-side. Never grant browser users service-role credentials or expose the service-role key.
+- Resolve the signed-in caller from the verified bearer token, not from caller-supplied user IDs or metadata.
+- Prefer a narrowly scoped authenticated provisioning RPC that uses `auth.uid()`, or a reviewed server-side design that securely preserves caller identity. Do not call the existing `auth.uid()`-dependent routine using a service-role client and assume it will work.
+- Make provisioning idempotent and reject ambiguous active memberships. Re-fetch memberships after provisioning and route only from authoritative active membership plus organization status.
+- Preserve the platform-admin separation and MFA/AAL2 checks in the existing login flow.
+- Record the legally reviewed consent categories separately, with policy version, timestamp, actor/user, source, and evidence. Do not invent consent categories or retroactively claim consent.
+- Confirmation callback should direct the user through the same verified post-confirmation flow; it must not trust `user_metadata` as authorization.
+- Add staging tests for: email-confirmed signup; immediate-session signup if enabled; first login/no membership; repeated login/idempotent retry; one active membership; multiple active memberships; revoked/inactive membership; wrong requested workspace; unauthorized caller; and MFA enrollment/challenge.
+- Add an explicit failure/recovery message so users are not instructed to register again after an auth account already exists.
+
+## Blocking evidence still required before implementation
+
+1. Current staging ACLs for `krim_provision_customer_organization(text)` and `krim-auth-workspace-route` deployment/configuration.
+2. Current trigger attachment and full schema/constraints for `customer_profiles`, `krim_user_consent_events`, `krim_organization_members`, `krim_organizations`, `krim_user_role_assignments`, and `krim_audit_events`.
+3. Current staging auth email-confirmation configuration and redirect allow-list.
+4. Exact platform-admin resolution contract expected by the missing route Edge Function.
+
+## Acceptance criteria
+
+- New customer can register and confirm email once, without duplicate accounts.
+- First post-confirmation sign-in provisions exactly one eligible customer organization and owner membership, or returns a safe actionable pending state.
+- Repeated sign-in/provisioning does not create duplicate organizations, memberships, role assignments, or consent events.
+- A revoked membership does not silently recreate access.
+- Multiple active memberships require an explicit authorized workspace choice.
+- No account enters a workspace from metadata or a URL parameter alone.
+- Verified authenticator enrollment/challenge is completed before workspace access.
+- All tests run against staging fixtures only; no production data or live customers are touched.
+
+## Safety note
+
+This report is not authorization to apply migrations, change Supabase ACLs, deploy Edge Functions, create artificial accounts, or modify shared staging data. Those actions remain separate release gates.
