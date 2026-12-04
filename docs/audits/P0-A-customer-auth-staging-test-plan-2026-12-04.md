@@ -39,6 +39,7 @@ Status: preparation only — no migration, deployment, test account, or data wri
 | A19 | Customer signs out and signs in again | Existing workspace is reused; correct customer route opens only after membership and MFA checks. |
 | A20 | Customer attempts direct access to another workspace URL | Backend/RLS authorization denies unauthorized data/actions; route hiding alone is not considered security. |
 | A21 | Confirmed user invokes customer provisioning Edge Function directly without a current accepted Terms + Privacy event | HTTP 403 `CURRENT_TERMS_AND_PRIVACY_ACCEPTANCE_REQUIRED`; no organization, membership, role assignment or provisioning audit write. |
+| A22 | Existing active customer workspace has a non-owner membership role or lacks the active `organization_owner` role assignment | Provisioning fails closed with a workspace-access conflict; it does not silently reuse or repair inconsistent access. |
 
 ## Evidence to capture for each successful case
 
@@ -116,3 +117,14 @@ The current `terms.html` explicitly labels itself a structured business-terms dr
 - Re-run consent tests against the final version and preserve evidence of the exact policy version accepted.
 
 This is a release blocker, not merely a documentation suggestion.
+
+
+## Existing workspace consistency hardening — source update
+
+The provisioning SQL now validates the complete owner-access invariant before reusing an existing customer/enterprise workspace:
+- The active membership must have membership role `owner`.
+- The same user and organization must have an active `organization_owner` role assignment.
+- If either invariant is missing, provisioning raises a fail-closed authorization error rather than returning the organization ID or silently repairing permissions.
+- The owner role configuration is checked before both the reuse and new-provisioning paths.
+
+This is a source-only change in the draft PR. The updated migration has not been regenerated/revalidated by Supabase CLI CI after this edit, has not been applied, and has not been exercised against staging data. A22 is pending staging execution.
