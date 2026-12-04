@@ -49,10 +49,11 @@ jobs:
           provisional="supabase/migrations/20261204120000_secure_customer_workspace_provisioning.sql"
           test -s "$provisional"
           supabase migration new secure_customer_workspace_provisioning
-          generated="$(find supabase/migrations -maxdepth 1 -type f -name '*_secure_customer_workspace_provisioning.sql' ! -path "$provisional" -print)"
-          test -n "$generated"
-          test "$(printf '%s\\n' "$generated" | wc -l)" -eq 1
-          printf 'Generated migration: %s\\n' "$generated"
+          mapfile -t generated_files < <(find supabase/migrations -maxdepth 1 -type f -name '*_secure_customer_workspace_provisioning.sql' ! -path "$provisional" -print)
+          test "${generated_files[@]+x}" = x
+          test "${#generated_files[@]}" -eq 1
+          generated="${generated_files[0]}"
+          printf 'Generated migration: %s\n' "$generated"
           cp "$provisional" "$generated"
           rm "$provisional"
           [[ "$generated" == supabase/migrations/*_secure_customer_workspace_provisioning.sql ]]
