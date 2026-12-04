@@ -81,3 +81,16 @@ Do **not** create a quick service-role Edge Function that calls either existing 
 - Auth dashboard settings for email confirmation, site URL and redirect allow-list were not exposed by the available read-only project tools; these still need owner-side confirmation or a documented config export.
 - Exact MFA/AAL2 route contract for platform administrators still needs inspection.
 - Full RLS policy expressions and relevant uniqueness/check constraints need a separate targeted read-only review before implementation.
+
+### RLS and constraint verification addendum
+
+A second read-only inspection reviewed the current RLS policies and constraints for the customer identity, organization, consent and audit tables.
+
+- `customer_profiles`: RLS enabled; authenticated users can SELECT and UPDATE only their own row. No authenticated INSERT policy was found.
+- `krim_organization_members`: RLS enabled; authenticated users can SELECT only their own membership rows. No authenticated INSERT policy was found. A unique constraint prevents duplicate membership for the same organization/user pair.
+- `krim_organizations`: RLS enabled; SELECT is scoped to active membership, with a separate platform-admin AAL2 branch. No authenticated INSERT policy was found.
+- `krim_user_role_assignments`: RLS enabled; users can SELECT their own assignments. No authenticated INSERT policy was found. Unique key is (user_id, organization_id, role_id).
+- `krim_user_consent_events`: RLS enabled; users can INSERT and SELECT their own consent rows. Current CHECK constraint permits only `marketing_email`, `product_analytics`, `personalization`, and `terms_and_privacy`.
+- `krim_audit_events`: RLS enabled; authenticated SELECT is limited to events where the caller is the actor. No authenticated INSERT policy was found.
+
+**Design implication:** a secure customer-registration routine must remain a narrowly scoped privileged transaction, but it must bind all writes to the verified caller identity and validate the requested account type and input. It must not rely on browser-side direct inserts into organization or membership tables. Separate consent categories cannot be introduced by application code alone while the current database CHECK constraint rejects them; schema and consent policy design must be reviewed together.
