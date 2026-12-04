@@ -22,7 +22,7 @@ function corsHeadersFor(req: Request) {
   return headers;
 }
 
-function response(status: number, body: Record<string, unknown>, requestId: string) {
+function response(status: number, body: Record<string, unknown>, requestId: string, req: Request) {
   return new Response(JSON.stringify({ ...body, request_id: requestId }), {
     status,
     headers: { ...corsHeadersFor(req), "Content-Type": "application/json" }
@@ -38,11 +38,11 @@ Deno.serve(async (req: Request) => {
     }
     return new Response("ok", { headers: corsHeadersFor(req) });
   }
-  if (req.method !== "POST") return response(405, { ok: false, error: "POST required" }, requestId);
+  if (req.method !== "POST") return response(405, { ok: false, error: "POST required" }, requestId, req);
 
   const authorization = req.headers.get("Authorization") || "";
   if (!/^Bearer\s+\S+$/i.test(authorization)) {
-    return response(401, { ok: false, error: "Authentication required" }, requestId);
+    return response(401, { ok: false, error: "Authentication required" }, requestId, req);
   }
 
   const url = Deno.env.get("SUPABASE_URL");
@@ -50,7 +50,7 @@ Deno.serve(async (req: Request) => {
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !anonKey || !serviceRoleKey) {
     console.error("Customer provisioning function is missing server configuration.");
-    return response(503, { ok: false, error: "Customer setup is temporarily unavailable" }, requestId);
+    return response(503, { ok: false, error: "Customer setup is temporarily unavailable" }, requestId, req);
   }
 
   try {
@@ -61,16 +61,16 @@ Deno.serve(async (req: Request) => {
     // Pass the bearer token explicitly: this client has no persisted browser session.
     const { data: authData, error: authError } = await userClient.auth.getUser(token);
     const user = authData?.user;
-    if (authError || !user) return response(401, { ok: false, error: "Invalid or expired session" }, requestId);
+    if (authError || !user) return response(401, { ok: false, error: "Invalid or expired session" }, requestId, req);
 
     if (!user.email_confirmed_at) {
-      return response(403, { ok: false, error: "EMAIL_CONFIRMATION_REQUIRED" }, requestId);
+      return response(403, { ok: false, error: "EMAIL_CONFIRMATION_REQUIRED" }, requestId, req);
     }
 
     const body = await req.json().catch(() => ({}));
     const legalName = typeof body?.legal_name === "string" ? body.legal_name.trim() : "";
     if (legalName.length < 2 || legalName.length > 200) {
-      return response(400, { ok: false, error: "Organization name must be between 2 and 200 characters" }, requestId);
+      return response(400, { ok: false, error: "Organization name must be between 2 and 200 characters" }, requestId, req);
     }
 
     // Reject privileged accounts using backend role assignments, never user metadata.
@@ -91,10 +91,10 @@ Deno.serve(async (req: Request) => {
       .limit(1);
     if (consentError) {
       console.error("Customer provisioning consent check failed:", consentError.message);
-      return response(503, { ok: false, error: "CONSENT_STATUS_UNAVAILABLE" }, requestId);
+      return response(503, { ok: false, error: "CONSENT_STATUS_UNAVAILABLE" }, requestId, req);
     }
     if (!consentEvents?.length) {
-      return response(403, { ok: false, error: "CURRENT_TERMS_AND_PRIVACY_ACCEPTANCE_REQUIRED" }, requestId);
+      return response(403, { ok: false, error: "CURRENT_TERMS_AND_PRIVACY_ACCEPTANCE_REQUIRED" }, requestId, req);
     }
 
     const { data: assignments, error: roleError } = await serviceClient
@@ -104,14 +104,14 @@ Deno.serve(async (req: Request) => {
       .eq("is_active", true);
     if (roleError) {
       console.error("Customer provisioning role check failed:", roleError.message);
-      return response(503, { ok: false, error: "Account authorization could not be verified" }, requestId);
+      return response(503, { ok: false, error: "Account authorization could not be verified" }, requestId, req);
     }
     const roleCodes = (assignments || []).map((row: any) => {
       const relation = row.krim_security_roles;
       return Array.isArray(relation) ? relation[0]?.role_code : relation?.role_code;
     });
     if (roleCodes.some((code: unknown) => code === "platform_admin" || code === "platform_superadmin")) {
-      return response(403, { ok: false, error: "Platform accounts cannot self-provision customer workspaces" }, requestId);
+      return response(403, { ok: false, error: "Platform accounts cannot self-provision customer workspaces" }, requestId, req);
     }
 
     // Ignore any user_id, role, organization_type, or account_type in the request.
@@ -124,18 +124,18 @@ Deno.serve(async (req: Request) => {
       console.error("Customer organization provisioning failed:", provisionError?.message || "empty organization id");
       const message = provisionError?.message || "";
       if (/different active KRIM workspace|Multiple active customer workspaces/i.test(message)) {
-        return response(409, { ok: false, error: "ACCOUNT_WORKSPACE_CONFLICT" }, requestId);
+        return response(409, { ok: false, error: "ACCOUNT_WORKSPACE_CONFLICT" }, requestId, req);
       }
-      return response(503, { ok: false, error: "Customer workspace could not be created. Please retry or contact KRIM support." }, requestId);
+      return response(503, { ok: false, error: "Customer workspace could not be created. Please retry or contact KRIM support." }, requestId, req);
     }
 
     return response(200, {
       ok: true,
       organization_id: organizationId,
       status: "provisioned"
-    }, requestId);
+    }, requestId, req);
   } catch (error) {
     console.error("Customer provisioning request failed:", error);
-    return response(400, { ok: false, error: "Invalid customer provisioning request" }, requestId);
+    return response(400, { ok: false, error: "Invalid customer provisioning request" }, requestId, req);
   }
 });
