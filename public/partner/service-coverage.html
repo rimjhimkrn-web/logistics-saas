@@ -231,6 +231,7 @@ document.getElementById("service-area-form").addEventListener("submit",async e=>
  if(!from||(until&&until<from)){say("Check the effective dates.");return;}
  if(! $("area-notes").value.trim()){say("Operational notes are required.");return;}
  const localDate=(value,endOfDay)=>{const [y,m,d]=value.split("-").map(Number);return endOfDay?new Date(y,m-1,d,23,59,59,999):new Date(y,m-1,d,0,0,0,0);};
+ const {data:assurance,error:assuranceError}=await client.auth.mfa.getAuthenticatorAssuranceLevel();if(assuranceError){say("Could not verify MFA assurance. Refresh and try again.");return;}if(assurance.currentLevel!=="aal2"){say("AAL2 multi-factor authentication is required before private evidence can be uploaded. Complete Account Security → Step-up Verification, then retry.");return;}
  button.disabled=true;say("Uploading private evidence and submitting…");
  const paths=[];let rpcAttempted=false,submissionConfirmed=false,requestId=null;
  try{
