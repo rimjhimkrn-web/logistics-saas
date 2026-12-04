@@ -1,0 +1,43 @@
+name: KRIM driver HTML Supabase dependency audit
+
+on:
+  pull_request:
+    branches:
+      - staging/driver-ecosystem
+    paths:
+      - "**/*.html"
+      - "scripts/security/krim-driver-html-supabase-dependency-audit.py"
+      - ".github/workflows/krim-driver-html-supabase-dependency-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static-dependency-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Scan driver HTML and loaded scripts
+        run: |
+          python scripts/security/krim-driver-html-supabase-dependency-audit.py > driver-supabase-dependency-audit.json
+          python - <<'PY'
+          import json
+          data=json.load(open("driver-supabase-dependency-audit.json"))
+          print(json.dumps(data["summary"], indent=2))
+          if data["summary"]["production_only_client_file_occurrences"]:
+              raise SystemExit("FAIL: production-only Supabase client detected in driver HTML dependency graph")
+          PY
+      - name: Upload sanitized audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: krim-driver-supabase-dependency-audit
+          path: driver-supabase-dependency-audit.json
+          retention-days: 7

@@ -1,0 +1,43 @@
+name: KRIM Driver Assignment Identity PostgreSQL Fixture
+
+on:
+  push:
+    branches:
+      - 'fix/driver-staging-supabase-isolation-2026-12-01'
+    paths:
+      - 'tests/driver-trip-event/assignment-identity-composite-fk.sql'
+      - '.github/workflows/krim-driver-assignment-identity-fixture.yml'
+  pull_request:
+    paths:
+      - 'tests/driver-trip-event/assignment-identity-composite-fk.sql'
+      - '.github/workflows/krim-driver-assignment-identity-fixture.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: krim_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d krim_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run composite identity constraint fixture
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d krim_fixture -v ON_ERROR_STOP=1 -f tests/driver-trip-event/assignment-identity-composite-fk.sql

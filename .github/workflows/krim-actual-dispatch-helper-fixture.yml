@@ -1,0 +1,44 @@
+name: KRIM actual dispatch helper disposable PostgreSQL fixture
+on:
+  pull_request:
+    paths:
+      - 'tests/dispatch-helper/**'
+      - '.github/workflows/krim-actual-dispatch-helper-fixture.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  actual-helper:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: krim_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d krim_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Execute actual Staging dispatch helper fixture
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: krim_fixture
+        run: psql -v ON_ERROR_STOP=1 -f tests/dispatch-helper/actual-staging-dispatch-helper.sql
+      - name: Execute two-session PostgreSQL lock contract fixture
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: krim_fixture
+        run: psql -v ON_ERROR_STOP=1 -f tests/dispatch-helper/concurrency-lock-contract.sql

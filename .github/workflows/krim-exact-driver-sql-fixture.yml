@@ -1,0 +1,71 @@
+name: KRIM Exact Driver SQL Disposable PostgreSQL Fixture
+on:
+  push:
+    branches:
+      - fix/driver-staging-supabase-isolation-2026-12-01
+    paths:
+      - 'docs/proposals/KRIM-P0-DRIVER-TRIP-EVENT-EXACT-DRIVER-AUTHORIZATION-REMEDIATION-2026-12-03.sql'
+      - 'tests/driver-trip-event/exact-driver-sql-fixture.sql'
+      - 'tests/driver-trip-event/exact-driver-concurrency-setup.sql'
+      - '.github/workflows/krim-exact-driver-sql-fixture.yml'
+  pull_request:
+    branches:
+      - staging/driver-ecosystem
+    paths:
+      - 'docs/proposals/KRIM-P0-DRIVER-TRIP-EVENT-EXACT-DRIVER-AUTHORIZATION-REMEDIATION-2026-12-03.sql'
+      - 'tests/driver-trip-event/exact-driver-sql-fixture.sql'
+      - 'tests/driver-trip-event/exact-driver-concurrency-setup.sql'
+      - '.github/workflows/krim-exact-driver-sql-fixture.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  postgres-contract:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: krim_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d krim_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply proposal and run exact-driver SQL contract
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d krim_fixture -v ON_ERROR_STOP=1 -f tests/driver-trip-event/exact-driver-sql-fixture.sql
+      - name: Prepare isolated concurrency scenario
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d krim_fixture -v ON_ERROR_STOP=1 -f tests/driver-trip-event/exact-driver-concurrency-setup.sql
+      - name: Race pickup against authorization revocation and assert fail-closed behavior
+        env:
+          PGPASSWORD: postgres
+        shell: bash
+        run: |
+          set -euo pipefail
+          conn="host=localhost port=5432 user=postgres dbname=krim_fixture"
+          user_id="00000000-0000-0000-0000-000000000001"
+          assignment_id="00000000-0000-0000-0000-000000000303"
+          sql="SELECT set_config('request.jwt.claim.sub','${user_id}',false); SELECT public.krim_driver_record_trip_event('${assignment_id}','pickup','concurrent pickup with revocation');"
+          set +e
+          psql "${conn}" -v ON_ERROR_STOP=1 -c "${sql}" > /tmp/pickup-a.log 2>&1 &
+          pid_a=$!
+          psql "${conn}" -v ON_ERROR_STOP=1 -c "${sql}" > /tmp/pickup-b.log 2>&1 &
+          pid_b=$!
+          wait "${pid_a}"; status_a=$?
+          wait "${pid_b}"; status_b=$?
+          set -e
+          cat /tmp/pickup-a.log /tmp/pickup-b.log
+          if ! { [[ "${status_a}" -eq 0 && "${status_b}" -ne 0 ]] || [[ "${status_b}" -eq 0 && "${status_a}" -ne 0 ]]; }; then
+            echo "Expected exactly one successful request and one rejected request; got ${status_a}, ${status_b}"
+            exit 1
+          fi
+          psql "${conn}" -v ON_ERROR_STOP=1 -c "DO \$\$ DECLARE n integer; s text; authz boolean; BEGIN SELECT count(*) INTO n FROM public.krim_driver_trip_events WHERE assignment_id='${assignment_id}' AND event_type='pickup'; SELECT status INTO s FROM public.krim_driver_assignments WHERE id='${assignment_id}'; SELECT allowed INTO authz FROM public.test_dispatch_authorization WHERE shipment_id=101 AND leg_id=1001 AND partner_assignment_id=11 AND partner_org_id=500; IF n<>1 OR s<>'pickup_complete' OR authz IS DISTINCT FROM false THEN RAISE EXCEPTION 'FAIL: revocation race produced % events, status %, auth %',n,s,authz; END IF; RAISE NOTICE 'PASS: one pickup committed; concurrent retry rechecked revoked authorization and failed closed'; END \$\$;"
