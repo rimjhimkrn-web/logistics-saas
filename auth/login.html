@@ -207,6 +207,25 @@ footer a:hover{color:#fff}
     }
 
     let memberships = Array.isArray(membershipResult.data) ? membershipResult.data : [];
+    if (memberships.length === 0 && metadataType === "customer") {
+      const consentResult = await client.from("krim_user_consent_events")
+        .select("id")
+        .eq("user_id", user.id)
+        .eq("consent_type", "terms_and_privacy")
+        .eq("granted", true)
+        .eq("policy_version", "2026-11-15")
+        .limit(1);
+      if (consentResult.error) {
+        console.error("KRIM customer consent lookup failed:", consentResult.error);
+        throw new Error("KRIM could not verify your Terms and Privacy acceptance. Please retry. Reference: CONSENT_LOOKUP_FAILED.");
+      }
+      if (!consentResult.data?.length) {
+        const consentUrl = new URL("customer-consent.html", window.location.href);
+        consentUrl.searchParams.set("returnTo", "login.html?role=customer");
+        window.location.replace(consentUrl.href);
+        return;
+      }
+    }
     if (memberships.length === 0 && ["customer", "partner", "driver"].includes(metadataType)) {
       let provision;
       if (metadataType === "driver") {
