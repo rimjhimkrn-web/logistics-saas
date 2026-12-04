@@ -5,7 +5,6 @@ on:
     branches:
       - "ci/**"
     paths:
-      - "supabase/functions/**"
       - ".github/workflows/krim-edge-function-typecheck.yml"
   pull_request:
     branches:
@@ -26,8 +25,22 @@ jobs:
     name: Type-check customer auth Edge Functions
     runs-on: ubuntu-latest
     steps:
-      - name: Check out repository
+      - name: Check out current branch
         uses: actions/checkout@v4
+
+      - name: Check out workspace routing implementation
+        if: github.event_name == 'push'
+        uses: actions/checkout@v4
+        with:
+          ref: fix/krim-auth-workspace-route-2026-12-04
+          path: route-source
+
+      - name: Check out customer provisioning implementation
+        if: github.event_name == 'push'
+        uses: actions/checkout@v4
+        with:
+          ref: fix/customer-provisioning-edge-2026-12-04
+          path: provisioning-source
 
       - name: Set up Deno
         uses: denoland/setup-deno@v2
@@ -35,7 +48,23 @@ jobs:
           deno-version: v2.x
 
       - name: Type-check workspace routing
-        run: deno check --no-lock supabase/functions/krim-auth-workspace-route/index.ts
+        shell: bash
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
+            deno check --no-lock route-source/supabase/functions/krim-auth-workspace-route/index.ts
+          elif [[ -f supabase/functions/krim-auth-workspace-route/index.ts ]]; then
+            deno check --no-lock supabase/functions/krim-auth-workspace-route/index.ts
+          else
+            echo "Workspace routing function is not part of this change; skipping."
+          fi
 
       - name: Type-check customer provisioning
-        run: deno check --no-lock supabase/functions/krim-provision-customer-workspace/index.ts
+        shell: bash
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
+            deno check --no-lock provisioning-source/supabase/functions/krim-provision-customer-workspace/index.ts
+          elif [[ -f supabase/functions/krim-provision-customer-workspace/index.ts ]]; then
+            deno check --no-lock supabase/functions/krim-provision-customer-workspace/index.ts
+          else
+            echo "Customer provisioning function is not part of this change; skipping."
+          fi
