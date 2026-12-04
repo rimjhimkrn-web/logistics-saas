@@ -563,3 +563,14 @@ A targeted review was extended beyond the 364 migration files to checked-in SQL 
 3. Continue checking any remaining non-migration scripts or external automation only where there is evidence they can execute privileged DDL.
 
 This narrows the possible Staging provenance: schema bootstrap can explain a schema copy from Production to Staging if a matching run is verified, but it does not explain how the trigger first entered Production. No Production or Staging database writes were made.
+
+
+## Complete non-migration SQL inventory cross-check — 2026-12-04
+
+A fresh recursive tree at PR head d9c8c3d6f79d45e690f48fd4b7365a7d591c305b listed 380 checked-in SQL files: 364 under supabase/migrations/ and 16 elsewhere. All 16 non-migration SQL blobs were fetched and scanned for the live overbooking function/trigger identifiers, overbooking_allowed, and trigger-creation statements.
+
+No non-migration SQL file contains the live capacity overbooking function, trigger name, or override identifier. The only two CREATE TRIGGER matches are unrelated: a SaaS audit immutability draft that creates its own audit-event guards, and an exact-driver concurrency fixture that creates a test-only delay trigger. The remaining files are drafts, proposals, remediation SQL, review SQL, and fixtures; none attributes the live capacity trigger.
+
+This independently confirms the checked-in non-migration SQL inventory at the inspected PR head. Combined with the complete 364-file migration scan, all 380 SQL files present in that tree have been checked. This does not cover deleted/unreachable Git history, other branches or repositories, manual SQL, external tooling, non-SQL application code, or Supabase audit/deployment records. The live trigger remains UNATTRIBUTED; migration reconciliation remains blocked pending historical/deployment evidence.
+
+No Production or Staging database writes, DDL, migrations, deployments, or merges were performed.
