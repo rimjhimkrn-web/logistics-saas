@@ -55,9 +55,13 @@ jobs:
           printf 'Generated migration: %s\\n' "$generated"
           cp "$provisional" "$generated"
           rm "$provisional"
-          [[ "$generated" =~ ^supabase/migrations/[0-9]{14}_secure_customer_workspace_provisioning\\.sql$ ]]
+          [[ "$generated" == supabase/migrations/*_secure_customer_workspace_provisioning.sql ]]
+          timestamp="${generated##*/}"
+          timestamp="${timestamp%%_*}"
+          [[ "$timestamp" =~ ^[0-9]{14}$ ]]
           grep -q "krim_provision_customer_organization_for_user" "$generated"
-          grep -q "REVOKE EXECUTE" "$generated"
+          grep -q "REVOKE ALL ON FUNCTION" "$generated"
+          grep -q "GRANT EXECUTE ON FUNCTION" "$generated"
           test -s "$generated"
           echo "CLI-generated migration is populated and validated. No database command was run."
 
