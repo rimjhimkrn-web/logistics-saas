@@ -675,3 +675,57 @@ Read-only catalog inventory was run against Production and Staging:
 This explains why the available operational logs and the inspected database audit relations have not yielded the original trigger creator. It does not prove that no external platform-level audit record exists. The next viable provenance source is the Supabase organization/project audit history or deployment tooling records retained outside the database. Until those are available, preserve the explicit status: trigger creator and original creation time are unknown.
 
 No database state was changed; catalog reads only.
+
+
+## Capacity/custody RPC fixture dependency-closure reconnaissance — 2026-12-04
+
+The live Staging catalog was inspected read-only to determine whether the actual RPCs can be tested safely in a disposable PostgreSQL fixture without silently omitting runtime behavior.
+
+### Direct table dependencies identified
+
+Capacity reservation RPC `public.krim_partner_reserve_shipment_leg_capacity(bigint,timestamptz,timestamptz,text)` reads/writes at least:
+
+- Assignments, shipments, shipment legs, organizations, organization memberships.
+- Partner capabilities, locations, countries, transport modes, network lanes.
+- Capacity resources, partner capacity availability, capacity reservations, capacity leg bindings.
+- Reservation events, binding events, audit events.
+
+Its execution path also calls the permission helper and partner-compliance helper, and reservation INSERT activates the live reservation triggers.
+
+Custody creation/response RPCs read/write at least:
+
+- Shipment legs, shipment leg plans and plan items, assignments, shipment cargo.
+- Capacity leg bindings and capacity reservations.
+- Custody transfers and custody transfer events.
+- Organization membership/permission helper and audit/event dependencies.
+- Supabase Storage metadata via `storage.objects`, specifically bucket, owner, object path, MIME type and size.
+
+### Trigger side effects that prevent a naïve minimal fixture
+
+The Staging catalog shows the relevant tables have additional live triggers beyond the RPC's visible statements. Examples include:
+
+- Reservation INSERT: commitment auto-attachment, the overbooking guard, and commitment counter synchronization.
+- Assignment writes: assignment identity/state/quote guards, capacity-commitment enforcement, audit/event emission, and terminal capacity release.
+- Shipment and leg writes: market/corridor validation, initial-leg creation, readiness/dispatch guards, status/audit/event/snapshot triggers, and capacity release.
+- Resource/availability writes: independent-review, lane-publication, and live-reservation dependency guards.
+- Organization/member writes: audit hooks; location writes can assign active markets.
+- Cargo writes: cargo audit hooks.
+
+These hooks pull in additional tables and functions (including partner-capacity commitment tables, market/corridor activation data, event/outbox relations, shipment status history, exceptions/snapshots, and driver assignment/event relations). A fixture that creates only the obvious 10–15 tables, disables triggers, or replaces these functions with stubs would not be an exact RPC integration test.
+
+### Required test-environment contract
+
+Before an RPC-level fixture can be called faithful, its disposable environment must provide:
+
+1. The exact Staging DDL snapshot for every table, constraint, index, trigger and helper in the transitive dependency closure, pinned by object-definition hashes.
+2. Supabase-compatible Auth context so `auth.uid()` resolves to a controlled test user and membership/permission checks execute as in the real RPC.
+3. A real Storage-compatible test surface for `storage.objects` and the private evidence bucket, including owner/path/MIME/size checks. Plain PostgreSQL without this cannot certify custody evidence ownership.
+4. All trigger side-effect tables and helper functions, with no disabled production-equivalent triggers.
+5. Separate fixture cases for Production and Staging because their capacity/custody schema and helper-function definitions differ.
+6. Deterministic multi-session barriers for concurrent idempotency, resource-overlap, and custody-response races; a single-session SQL script is insufficient.
+
+### Current decision
+
+Do **not** create or run a reduced/approximate RPC fixture. The current investigation has established a material dependency-closure expansion and a concrete Supabase Auth + Storage requirement. The safe next implementation step is to build a read-only, hash-pinned dependency manifest from the Staging catalog, then compare the same manifest against Production and resolve all transitive objects before creating a disposable test database. If the runner cannot provide Auth and Storage semantics, stop at the exact blocker and keep RPC-level concurrency status as NOT TESTED.
+
+No data was inserted or changed. Only catalog reads were performed; no DDL, migrations, deployments, or merges.
