@@ -127,4 +127,4 @@ begin
     raise exception 'Shipment-to-service-request link was not persisted';
   end if;
 end;
-$$;
+$final_assertions$;
