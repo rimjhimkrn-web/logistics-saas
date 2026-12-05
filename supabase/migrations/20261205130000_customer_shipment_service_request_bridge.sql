@@ -59,6 +59,18 @@ begin
     raise exception using errcode='22023', message='Notes must be 2000 characters or fewer';
   end if;
 
+  if exists (
+    select 1
+    from public.krim_user_role_assignments ura
+    join public.krim_security_roles sr on sr.id = ura.role_id
+    where ura.user_id = v_user_id
+      and ura.is_active is true
+      and sr.role_code in ('platform_admin', 'platform_superadmin')
+  ) then
+    raise exception using errcode='42501',
+      message='Platform administrators cannot submit customer shipment requests';
+  end if;
+
   select count(*)
     into v_identity_count
   from public.krim_customer_identity_links cil
