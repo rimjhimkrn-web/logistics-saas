@@ -352,6 +352,7 @@
     showFeedback("Submitting to the KRIM shipment core. Please keep this page open and do not submit again.", "info");
     let shipmentId = null;
     let shipmentCreated = false;
+    let serviceRequestCreated = false;
     try{
       const bookingRequestId = getBookingRequestId();
       const {data,error} = await client.rpc("krim_create_global_shipment_idempotent",{
@@ -384,17 +385,31 @@
       if(!serviceRequest || typeof serviceRequest!=="object" || !serviceRequest.request_id){
         throw new Error("The shipment exists, but KRIM did not return a linked customer service-request reference. Retry using the same form details.");
       }
+      serviceRequestCreated = true;
+      const {data:quoteRequest,error:quoteRequestError}=await client.functions.invoke("krim-customer-quote-request",{
+        body:{request_id:Number(serviceRequest.request_id)}
+      });
+      if(quoteRequestError) throw quoteRequestError;
+      if(!quoteRequest || quoteRequest.success !== true ||
+         !["queued","already_orchestrated"].includes(quoteRequest.status)){
+        throw new Error("The shipment and service request are saved, but KRIM did not confirm quote orchestration.");
+      }
       clearBookingRequestId();
-      showFeedback("Shipment request and customer service request are linked. Shipment: " + shipmentId + " · Service request: " + serviceRequest.request_reference + ". Pricing and provider confirmation remain separate.", "success");
+      const quoteMessage = quoteRequest.status === "queued"
+        ? " Quote-processing request recorded (" + quoteRequest.run_number + "). No price, provider match or booking is confirmed."
+        : " An existing quote-processing record was found (" + quoteRequest.run_number + "). No price or booking is confirmed.";
+      showFeedback("Shipment and customer service request are linked. Shipment: " + shipmentId + " · Service request: " + serviceRequest.request_reference + "." + quoteMessage, "success");
       button.innerHTML = "Request submitted ✓";
       window.setTimeout(()=>{window.location.href="rate-calculator.html?shipment_id="+encodeURIComponent(String(shipmentId))+"&service_tier="+encodeURIComponent($("booking-service-tier").value)+"&transport_mode="+encodeURIComponent($("booking-transport-mode").value)+"&route_type="+encodeURIComponent($("booking-route-type").value);},1000);
     }catch(err){
       submitting = false;
       button.disabled = !isReady;
       button.innerHTML = 'Create shipment request <span aria-hidden="true">→</span>';
-      const failureMessage=shipmentCreated
-        ? "The shipment exists, but its customer service-request link was not confirmed. Your retry reference is retained. Retry with the same details; do not create a new request reference. "
-        : "Shipment creation was not confirmed. If the connection timed out, check My Shipments before changing details. ";
+      const failureMessage=serviceRequestCreated
+        ? "The shipment and customer service request are saved, but quote processing was not confirmed. Your original retry reference is retained. Retry with the same details; do not create a new request reference. "
+        : shipmentCreated
+          ? "The shipment exists, but its customer service-request link was not confirmed. Your retry reference is retained. Retry with the same details; do not create a new request reference. "
+          : "Shipment creation was not confirmed. If the connection timed out, check My Shipments before changing details. ";
       showFeedback(failureMessage + (err && err.message ? err.message : "Unknown error"), "error");
     }
   });
