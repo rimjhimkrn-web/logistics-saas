@@ -61,6 +61,22 @@ begin
     null;
   end;
 
+  -- A second verified identity for the same Auth user must fail closed.
+  insert into public.krim_customer_identity_links(user_id,customer_profile_id,organization_id,identity_status)
+  values ('11111111-1111-4111-8111-111111111111',2,20,'verified');
+  perform set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
+  begin
+    perform public.krim_submit_customer_shipment_service_request(
+      103,'dddddddd-dddd-4ddd-8ddd-dddddddddddd',current_date + 5,'duplicate identity'
+    );
+    raise exception 'Expected multiple verified identities to be rejected';
+  exception when sqlstate '42501' then
+    null;
+  end;
+  delete from public.krim_customer_identity_links
+  where user_id='11111111-1111-4111-8111-111111111111'
+    and customer_profile_id=2;
+
   perform set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222',true);
   begin
     perform public.krim_submit_customer_shipment_service_request(
