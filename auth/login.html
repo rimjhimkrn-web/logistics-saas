@@ -207,6 +207,25 @@ footer a:hover{color:#fff}
     }
 
     let memberships = Array.isArray(membershipResult.data) ? membershipResult.data : [];
+    if (memberships.length === 0 && metadataType === "customer") {
+      const consentResult = await client.from("krim_user_consent_events")
+        .select("id")
+        .eq("user_id", user.id)
+        .eq("consent_type", "terms_and_privacy")
+        .eq("granted", true)
+        .eq("policy_version", "2026-11-15")
+        .limit(1);
+      if (consentResult.error) {
+        console.error("KRIM customer consent lookup failed:", consentResult.error);
+        throw new Error("KRIM could not verify your Terms and Privacy acceptance. Please retry. Reference: CONSENT_LOOKUP_FAILED.");
+      }
+      if (!consentResult.data?.length) {
+        const consentUrl = new URL("customer-consent.html", window.location.href);
+        consentUrl.searchParams.set("returnTo", "login.html?role=customer");
+        window.location.replace(consentUrl.href);
+        return;
+      }
+    }
     if (memberships.length === 0 && ["customer", "partner", "driver"].includes(metadataType)) {
       let provision;
       if (metadataType === "driver") {
@@ -218,8 +237,12 @@ footer a:hover{color:#fff}
         if (company.length < 2) {
           throw new Error("Your account exists, but organization details are incomplete. Contact KRIM support; do not register again.");
         }
-        const rpc = metadataType === "partner" ? "krim_provision_partner_organization" : "krim_provision_customer_organization";
-        provision = await client.rpc(rpc, { p_legal_name: company });
+        if (metadataType === "customer") {
+          const result = await client.functions.invoke("krim-provision-customer-workspace", { body: { legal_name: company } });
+          provision = { error: result.error || (result.data?.ok === true ? null : new Error(result.data?.error || "Customer workspace setup failed")) };
+        } else {
+          provision = await client.rpc("krim_provision_partner_organization", { p_legal_name: company });
+        }
       }
       if (provision.error) {
         console.error("KRIM organization provisioning failed:", provision.error);
