@@ -81,6 +81,14 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d krim_validation -v ON_ERROR_STOP=1 -f "$KRIM_GENERATED_MIGRATION"
+      - name: Compile CLI-generated quote migration against isolated PostgreSQL fixture
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d krim_validation -v ON_ERROR_STOP=1 -f "$KRIM_GENERATED_QUOTE_MIGRATION"
+      - name: Compile CLI-generated customer intake grant migration against isolated PostgreSQL fixture
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d krim_validation -v ON_ERROR_STOP=1 -f "$KRIM_GENERATED_RESTORE_MIGRATION"
       - name: Upload CLI-generated migration artifact
         uses: actions/upload-artifact@v4
         with:
