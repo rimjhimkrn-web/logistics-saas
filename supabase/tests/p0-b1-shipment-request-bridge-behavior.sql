@@ -91,7 +91,7 @@ insert into public.krim_customer_identity_links(user_id,customer_profile_id,orga
 values ('11111111-1111-4111-8111-111111111111',2,20,'verified');
 
 set role authenticated;
-do $
+do $ambiguous_identity$
 begin
   perform set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
   begin
@@ -103,14 +103,14 @@ begin
     null;
   end;
 end;
-$;
+$ambiguous_identity$;
 reset role;
 
 delete from public.krim_customer_identity_links
 where user_id='11111111-1111-4111-8111-111111111111'
   and customer_profile_id=2;
 
-do $
+do $final_assertions$
 begin
   if (select count(*) from public.krim_customer_service_requests) <> 1 then
     raise exception 'Expected exactly one durable service request after retry and rejection tests';
