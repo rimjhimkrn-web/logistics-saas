@@ -3,7 +3,7 @@ create role authenticated nologin;
 create role service_role nologin;
 
 create schema auth;
-create function auth.uid() returns uuid language sql stable as $ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $;
+create function auth.uid() returns uuid language sql stable as $uid$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $uid$;
 
 create table public.krim_shipments (
   id bigint primary key,
@@ -82,7 +82,7 @@ create function public.krim_submit_customer_service_request(
   p_notes text
 ) returns jsonb
 language plpgsql
-as $
+as $fn$
 declare
   v_profile_id bigint;
   v_case_id bigint;
@@ -115,4 +115,4 @@ begin
     'qualification',jsonb_build_object('status','qualified')
   );
 end;
-$;
+$fn$;
