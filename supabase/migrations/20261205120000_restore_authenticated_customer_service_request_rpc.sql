@@ -14,14 +14,5 @@ GRANT EXECUTE ON FUNCTION public.krim_submit_customer_service_request(
   text, bigint, bigint, text, numeric, text, date, text
 ) TO authenticated;
 
-REVOKE ALL ON FUNCTION public.krim_internal_qualify_customer_request(
-  bigint, bigint
-) FROM PUBLIC;
-
-REVOKE ALL ON FUNCTION public.krim_internal_qualify_customer_request(
-  bigint, bigint
-) FROM anon;
-
-REVOKE ALL ON FUNCTION public.krim_internal_qualify_customer_request(
-  bigint, bigint
-) FROM authenticated;
+-- The internal qualification helper's service_role-only ACL is already established
+-- by its owning migration; do not guess its overloaded signature here.
