@@ -25,6 +25,8 @@
 
 - The migration is **provisional** because Supabase CLI is unavailable in the current execution environment. Before merge, recreate it using `supabase migration new secure_customer_quote_request` in a proper Supabase CLI environment and move the reviewed SQL into the generated migration file. Do not apply this provisional file directly.
 - The Edge Function CORS allowlist currently includes the KRIM staging Pages origin and GitHub Pages origin. Add any separately verified production/custom origin only after confirming the exact public origin.
+- Unapproved origins are rejected before OPTIONS handling and receive no permissive allow-origin header. The request handler bounds the actual streamed body to 4 KiB (not just the caller-supplied Content-Length), requires JSON content type, and sanitizes caller-provided request trace IDs.
+- A successful response means an orchestration record was recorded only; no price, provider match or booking is generated. No quote worker is activated by this PR.
 - The Edge Function and SQL are source-only. The new RPC and function are not deployed. No staging records were created and no test users were used.
 - The database function assumes the staging-verified columns and role code table shape. Re-run schema diff against the intended migration target before deployment.
 - The customer consent/legal publication gate from P0-A remains independent and blocking for public customer registration and launch.
@@ -51,6 +53,11 @@
 18. Unexpected database error → generic 503; no sensitive SQL details returned.
 19. CORS rejects unapproved browser origins.
 20. Response clearly distinguishes quote queue from price, partner acceptance and booking.
+21. OPTIONS from an unapproved origin → 403 and no `Access-Control-Allow-Origin` header.
+22. Missing or non-JSON content type → 415.
+23. Streamed request body over 4 KiB (including absent or misleading Content-Length) → 413 without buffering the full body.
+24. Malformed JSON → 400; unexpected runtime or service failure → generic 503.
+25. Oversized or malformed `x-request-id` is replaced with a generated safe trace ID.
 
 ## Not included
 
