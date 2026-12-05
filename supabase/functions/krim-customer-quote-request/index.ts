@@ -7,14 +7,16 @@ const allowedOrigins = new Set([
 ]);
 
 function corsHeaders(origin: string | null): Record<string, string> {
-  const allowed = origin && allowedOrigins.has(origin) ? origin : "https://krim-staging.pages.dev";
-  return {
-    "Access-Control-Allow-Origin": allowed,
+  const headers: Record<string, string> = {
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-request-id",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Vary": "Origin",
     "Cache-Control": "no-store"
   };
+  if (origin && allowedOrigins.has(origin)) {
+    headers["Access-Control-Allow-Origin"] = origin;
+  }
+  return headers;
 }
 
 function reply(status: number, body: unknown, origin: string | null) {
@@ -26,21 +28,26 @@ function reply(status: number, body: unknown, origin: string | null) {
 
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("origin");
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(origin) });
-  if (req.method !== "POST") return reply(405, { error: "POST required" }, origin);
-
   if (origin && !allowedOrigins.has(origin)) {
     return reply(403, { error: "Origin not permitted" }, origin);
   }
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders(origin) });
+  }
+  if (req.method !== "POST") return reply(405, { error: "POST required" }, origin);
 
-  const requestId = req.headers.get("x-request-id") ?? crypto.randomUUID();
+  const suppliedRequestId = req.headers.get("x-request-id");
+  const requestId = suppliedRequestId && /^[A-Za-z0-9._:-]{1,80}$/.test(suppliedRequestId)
+    ? suppliedRequestId
+    : crypto.randomUUID();
   const authorization = req.headers.get("Authorization");
   if (!authorization?.startsWith("Bearer ")) {
     return reply(401, { error: "Authentication required", request_id: requestId }, origin);
   }
 
-  const declaredLength = Number(req.headers.get("content-length") ?? "0");
-  if (declaredLength > 4096) {
+  const declaredLength = req.headers.get("content-length");
+  if (declaredLength !== null &&
+      (!/^\d+$/.test(declaredLength) || Number(declaredLength) > 4096)) {
     return reply(413, { error: "Request is too large", request_id: requestId }, origin);
   }
 
@@ -52,7 +59,16 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const body = await req.json();
+    const rawBody = await req.text();
+    if (new TextEncoder().encode(rawBody).byteLength > 4096) {
+      return reply(413, { error: "Request is too large", request_id: requestId }, origin);
+    }
+    let body: unknown;
+    try {
+      body = JSON.parse(rawBody);
+    } catch {
+      return reply(400, { error: "A valid JSON object is required", request_id: requestId }, origin);
+    }
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       return reply(400, { error: "A JSON object is required", request_id: requestId }, origin);
     }
@@ -129,8 +145,8 @@ Deno.serve(async (req: Request) => {
       run_number: data.run_number,
       next_stage: data.next_stage ?? null,
       message: data.status === "queued"
-        ? "Your qualified request has entered the quote-processing queue. This is not a confirmed price or booking."
-        : "This request is already in quote processing.",
+        ? "Your qualified request has been recorded for quote processing. No price, provider match or booking has been generated."
+        : "This request already has an orchestration record. No price or booking is confirmed.",
       request_trace_id: requestId
     }, origin);
   } catch (error) {
@@ -138,6 +154,6 @@ Deno.serve(async (req: Request) => {
       request_id: requestId,
       message: error instanceof Error ? error.message : "unknown_error"
     });
-    return reply(400, { error: "Invalid quote request", request_id: requestId }, origin);
+    return reply(503, { error: "The quote request service is temporarily unavailable", request_id: requestId }, origin);
   }
 });

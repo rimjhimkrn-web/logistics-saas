@@ -27,7 +27,7 @@ begin
   -- This RPC is a backend-only primitive. The Edge Function must first
   -- validate the caller's bearer token with Supabase Auth and pass that
   -- verified user ID. Never grant this function to anon/authenticated.
-  if auth.role() is distinct from 'service_role' then
+  if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then
     raise exception 'Backend service role required';
   end if;
 
