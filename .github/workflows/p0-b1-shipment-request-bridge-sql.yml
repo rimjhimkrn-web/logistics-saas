@@ -38,14 +38,41 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+      - name: Install pinned Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: 3.4.0
+      - name: Generate migration using the official Supabase CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          cli_project="$RUNNER_TEMP/krim-cli-generated-project"
+          mkdir -p "$cli_project/supabase"
+          cd "$cli_project"
+          supabase --version
+          supabase migration --help
+          supabase migration new customer_shipment_service_request_bridge
+          generated_file="$(find supabase/migrations -maxdepth 1 -type f -name '*_customer_shipment_service_request_bridge.sql' -print -quit)"
+          test -n "$generated_file"
+          cp "$GITHUB_WORKSPACE/supabase/migrations/20261205130000_customer_shipment_service_request_bridge.sql" "$generated_file"
+          test -s "$generated_file"
+          echo "KRIM_GENERATED_MIGRATION=$cli_project/$generated_file" >> "$GITHUB_ENV"
+          echo "Generated migration: $generated_file"
       - name: Create isolated schema fixture
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d krim_validation -v ON_ERROR_STOP=1 -f supabase/tests/p0-b1-shipment-request-bridge-fixture.sql
-      - name: Compile migration against isolated PostgreSQL fixture
+      - name: Compile CLI-generated migration against isolated PostgreSQL fixture
         env:
           PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d krim_validation -v ON_ERROR_STOP=1 -f supabase/migrations/20261205130000_customer_shipment_service_request_bridge.sql
+        run: psql -h localhost -U postgres -d krim_validation -v ON_ERROR_STOP=1 -f "$KRIM_GENERATED_MIGRATION"
+      - name: Upload CLI-generated migration artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: p0-b1-cli-generated-shipment-request-bridge-migration
+          path: ${{ env.KRIM_GENERATED_MIGRATION }}
+          if-no-files-found: error
+          retention-days: 14
       - name: Test customer ownership, idempotent retry and rejection paths
         env:
           PGPASSWORD: postgres
