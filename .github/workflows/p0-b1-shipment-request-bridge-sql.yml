@@ -1,0 +1,76 @@
+name: P0-B1 Shipment Request Bridge SQL Validation
+
+on:
+  pull_request:
+    paths:
+      - "supabase/migrations/20261205130000_customer_shipment_service_request_bridge.sql"
+      - "supabase/tests/p0-b1-shipment-request-bridge-fixture.sql"
+      - ".github/workflows/p0-b1-shipment-request-bridge-sql.yml"
+  push:
+    branches:
+      - "fix/p0-b-customer-quote-request-edge-2026-12-04"
+    paths:
+      - "supabase/migrations/20261205130000_customer_shipment_service_request_bridge.sql"
+      - "supabase/tests/p0-b1-shipment-request-bridge-fixture.sql"
+      - ".github/workflows/p0-b1-shipment-request-bridge-sql.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-compile:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: krim_validation
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d krim_validation"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Create isolated schema fixture
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d krim_validation -v ON_ERROR_STOP=1 -f supabase/tests/p0-b1-shipment-request-bridge-fixture.sql
+      - name: Compile migration against isolated PostgreSQL fixture
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d krim_validation -v ON_ERROR_STOP=1 -f supabase/migrations/20261205130000_customer_shipment_service_request_bridge.sql
+      - name: Verify function security and unique indexes
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d krim_validation -v ON_ERROR_STOP=1 <<'SQL'
+          do $$
+          declare
+            v_oid oid;
+          begin
+            v_oid := 'public.krim_submit_customer_shipment_service_request(bigint,uuid,date,text)'::regprocedure;
+            if not (select prosecdef from pg_proc where oid = v_oid) then
+              raise exception 'Bridge must be SECURITY DEFINER';
+            end if;
+            if not has_function_privilege('authenticated', v_oid, 'EXECUTE') then
+              raise exception 'authenticated must execute bridge';
+            end if;
+            if has_function_privilege('anon', v_oid, 'EXECUTE') then
+              raise exception 'anon must not execute bridge';
+            end if;
+            if has_function_privilege('public', v_oid, 'EXECUTE') then
+              raise exception 'PUBLIC must not execute bridge';
+            end if;
+            if (select count(*) from pg_indexes where schemaname='public' and indexname in (
+              'krim_customer_service_requests_one_request_per_shipment',
+              'krim_customer_service_requests_customer_booking_id_uidx'
+            )) <> 2 then
+              raise exception 'Expected both bridge idempotency indexes';
+            end if;
+          end $$;
+          SQL
