@@ -152,7 +152,7 @@ begin
         message='This booking reference is already linked to a different request or different details';
     end if;
 
-    select qc.status
+    select jsonb_build_object('status', qc.status)
       into v_qualification
     from public.krim_customer_qualification_cases qc
     where qc.id = v_existing.qualification_case_id
