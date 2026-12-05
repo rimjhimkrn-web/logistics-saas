@@ -59,10 +59,34 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const rawBody = await req.text();
-    if (new TextEncoder().encode(rawBody).byteLength > 4096) {
-      return reply(413, { error: "Request is too large", request_id: requestId }, origin);
+    const contentType = req.headers.get("content-type") ?? "";
+    if (!/^application\\/json(?:\\s*;|$)/i.test(contentType)) {
+      return reply(415, { error: "Content-Type must be application/json", request_id: requestId }, origin);
     }
+
+    const reader = req.body?.getReader();
+    if (!reader) {
+      return reply(400, { error: "A JSON request body is required", request_id: requestId }, origin);
+    }
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > 4096) {
+        await reader.cancel();
+        return reply(413, { error: "Request is too large", request_id: requestId }, origin);
+      }
+      chunks.push(value);
+    }
+    const bodyBytes = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bodyBytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    const rawBody = new TextDecoder().decode(bodyBytes);
     let body: unknown;
     try {
       body = JSON.parse(rawBody);
