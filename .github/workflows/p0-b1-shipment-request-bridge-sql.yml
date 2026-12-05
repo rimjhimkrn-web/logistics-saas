@@ -65,12 +65,14 @@ jobs:
           test -s "$generated_file"
           echo "KRIM_GENERATED_MIGRATION=$cli_project/$generated_file" >> "$GITHUB_ENV"
           echo "Generated bridge migration: $generated_file"
+          sleep 2 # Ensure each CLI migration receives a unique second-resolution version.
           supabase migration new secure_customer_quote_request
           quote_file="$(find supabase/migrations -maxdepth 1 -type f -name '*_secure_customer_quote_request.sql' -print -quit)"
           test -n "$quote_file"
           cp "$GITHUB_WORKSPACE/supabase/migrations/20261205055234_secure_customer_quote_request.sql" "$quote_file"
           echo "KRIM_GENERATED_QUOTE_MIGRATION=$cli_project/$quote_file" >> "$GITHUB_ENV"
           echo "Generated quote migration: $quote_file"
+          sleep 2 # Avoid duplicate migration version timestamps.
           supabase migration new restore_authenticated_customer_service_request_rpc
           restore_file="$(find supabase/migrations -maxdepth 1 -type f -name '*_restore_authenticated_customer_service_request_rpc.sql' -print -quit)"
           test -n "$restore_file"
