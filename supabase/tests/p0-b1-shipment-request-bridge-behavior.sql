@@ -13,6 +13,10 @@ insert into public.krim_shipments(
   (101,99,'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',11,12,'road',500),
   (102,10,'cccccccc-cccc-4ccc-8ccc-cccccccccccc',11,12,'road',500);
 
+insert into public.krim_security_roles(id,role_code) values (900,'platform_admin');
+insert into public.krim_user_role_assignments(user_id,role_id,is_active)
+values ('33333333-3333-4333-8333-333333333333',900,true);
+
 set role authenticated;
 
 do $$
@@ -35,7 +39,7 @@ begin
   ) into v_retry;
 
   if v_retry ->> 'status' <> 'already_submitted'
-     or v_retry ->> 'request_id' <> v_first ->> 'request_id' then
+     or (v_retry ->> 'request_id') <> (v_first ->> 'request_id') then
     raise exception 'Idempotent retry did not return the original request: %',v_retry;
   end if;
 
@@ -67,10 +71,7 @@ begin
     null;
   end;
 
-  perform set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
-  insert into public.krim_security_roles(id,role_code) values (900,'platform_admin');
-  insert into public.krim_user_role_assignments(user_id,role_id,is_active)
-  values ('11111111-1111-4111-8111-111111111111',900,true);
+  perform set_config('request.jwt.claim.sub','33333333-3333-4333-8333-333333333333',true);
   begin
     perform public.krim_submit_customer_shipment_service_request(
       102,'cccccccc-cccc-4ccc-8ccc-cccccccccccc',current_date + 5,'fixture test'
