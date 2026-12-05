@@ -3,7 +3,7 @@ name: P0-B1 Shipment Request Bridge SQL Validation
 on:
   pull_request:
     paths:
-      - "supabase/migrations/20261205130000_customer_shipment_service_request_bridge.sql"
+      - "supabase/migrations/20261205020238_customer_shipment_service_request_bridge.sql"
       - "supabase/tests/p0-b1-shipment-request-bridge-fixture.sql"
       - "supabase/tests/p0-b1-shipment-request-bridge-behavior.sql"
       - ".github/workflows/p0-b1-shipment-request-bridge-sql.yml"
@@ -11,7 +11,7 @@ on:
     branches:
       - "fix/p0-b-customer-quote-request-edge-2026-12-04"
     paths:
-      - "supabase/migrations/20261205130000_customer_shipment_service_request_bridge.sql"
+      - "supabase/migrations/20261205020238_customer_shipment_service_request_bridge.sql"
       - "supabase/tests/p0-b1-shipment-request-bridge-fixture.sql"
       - "supabase/tests/p0-b1-shipment-request-bridge-behavior.sql"
       - ".github/workflows/p0-b1-shipment-request-bridge-sql.yml"
@@ -54,7 +54,7 @@ jobs:
           supabase migration new customer_shipment_service_request_bridge
           generated_file="$(find supabase/migrations -maxdepth 1 -type f -name '*_customer_shipment_service_request_bridge.sql' -print -quit)"
           test -n "$generated_file"
-          cp "$GITHUB_WORKSPACE/supabase/migrations/20261205130000_customer_shipment_service_request_bridge.sql" "$generated_file"
+          cp "$GITHUB_WORKSPACE/supabase/migrations/20261205020238_customer_shipment_service_request_bridge.sql" "$generated_file"
           test -s "$generated_file"
           echo "KRIM_GENERATED_MIGRATION=$cli_project/$generated_file" >> "$GITHUB_ENV"
           echo "Generated migration: $generated_file"
