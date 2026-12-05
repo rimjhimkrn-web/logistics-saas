@@ -5,6 +5,7 @@ on:
     paths:
       - "supabase/migrations/20261205130000_customer_shipment_service_request_bridge.sql"
       - "supabase/tests/p0-b1-shipment-request-bridge-fixture.sql"
+      - "supabase/tests/p0-b1-shipment-request-bridge-behavior.sql"
       - ".github/workflows/p0-b1-shipment-request-bridge-sql.yml"
   push:
     branches:
@@ -44,6 +45,10 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d krim_validation -v ON_ERROR_STOP=1 -f supabase/migrations/20261205130000_customer_shipment_service_request_bridge.sql
+      - name: Test customer ownership, idempotent retry and rejection paths
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d krim_validation -v ON_ERROR_STOP=1 -f supabase/tests/p0-b1-shipment-request-bridge-behavior.sql
       - name: Verify function security and unique indexes
         env:
           PGPASSWORD: postgres
