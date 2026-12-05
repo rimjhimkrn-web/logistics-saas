@@ -4,9 +4,9 @@ name: P0-B1 Shipment Request Bridge SQL Validation
 on:
   pull_request:
     paths:
-      - "supabase/migrations/20261205055233_customer_shipment_service_request_bridge.sql"
-      - "supabase/migrations/20261205055234_secure_customer_quote_request.sql"
-      - "supabase/migrations/20261205055234_restore_authenticated_customer_service_request_rpc.sql"
+      - "supabase/migrations/20261205064109_customer_shipment_service_request_bridge.sql"
+      - "supabase/migrations/20261205064112_secure_customer_quote_request.sql"
+      - "supabase/migrations/20261205064115_restore_authenticated_customer_service_request_rpc.sql"
       - "supabase/tests/p0-b1-shipment-request-bridge-fixture.sql"
       - "supabase/tests/p0-b1-shipment-request-bridge-behavior.sql"
       - ".github/workflows/p0-b1-shipment-request-bridge-sql.yml"
@@ -16,9 +16,9 @@ on:
       - "fix/p0-b-customer-quote-request-fasttrack"
       - "fix/p0-b-fasttrack-rebased-2026-12-05"
     paths:
-      - "supabase/migrations/20261205055233_customer_shipment_service_request_bridge.sql"
-      - "supabase/migrations/20261205055234_secure_customer_quote_request.sql"
-      - "supabase/migrations/20261205055234_restore_authenticated_customer_service_request_rpc.sql"
+      - "supabase/migrations/20261205064109_customer_shipment_service_request_bridge.sql"
+      - "supabase/migrations/20261205064112_secure_customer_quote_request.sql"
+      - "supabase/migrations/20261205064115_restore_authenticated_customer_service_request_rpc.sql"
       - "supabase/tests/p0-b1-shipment-request-bridge-fixture.sql"
       - "supabase/tests/p0-b1-shipment-request-bridge-behavior.sql"
       - ".github/workflows/p0-b1-shipment-request-bridge-sql.yml"
@@ -61,7 +61,7 @@ jobs:
           supabase migration new customer_shipment_service_request_bridge
           generated_file="$(find supabase/migrations -maxdepth 1 -type f -name '*_customer_shipment_service_request_bridge.sql' -print -quit)"
           test -n "$generated_file"
-          cp "$GITHUB_WORKSPACE/supabase/migrations/20261205055233_customer_shipment_service_request_bridge.sql" "$generated_file"
+          cp "$GITHUB_WORKSPACE/supabase/migrations/20261205064109_customer_shipment_service_request_bridge.sql" "$generated_file"
           test -s "$generated_file"
           echo "KRIM_GENERATED_MIGRATION=$cli_project/$generated_file" >> "$GITHUB_ENV"
           echo "Generated bridge migration: $generated_file"
@@ -69,14 +69,14 @@ jobs:
           supabase migration new secure_customer_quote_request
           quote_file="$(find supabase/migrations -maxdepth 1 -type f -name '*_secure_customer_quote_request.sql' -print -quit)"
           test -n "$quote_file"
-          cp "$GITHUB_WORKSPACE/supabase/migrations/20261205055234_secure_customer_quote_request.sql" "$quote_file"
+          cp "$GITHUB_WORKSPACE/supabase/migrations/20261205064112_secure_customer_quote_request.sql" "$quote_file"
           echo "KRIM_GENERATED_QUOTE_MIGRATION=$cli_project/$quote_file" >> "$GITHUB_ENV"
           echo "Generated quote migration: $quote_file"
           sleep 2 # Avoid duplicate migration version timestamps.
           supabase migration new restore_authenticated_customer_service_request_rpc
           restore_file="$(find supabase/migrations -maxdepth 1 -type f -name '*_restore_authenticated_customer_service_request_rpc.sql' -print -quit)"
           test -n "$restore_file"
-          cp "$GITHUB_WORKSPACE/supabase/migrations/20261205055234_restore_authenticated_customer_service_request_rpc.sql" "$restore_file"
+          cp "$GITHUB_WORKSPACE/supabase/migrations/20261205064115_restore_authenticated_customer_service_request_rpc.sql" "$restore_file"
           echo "KRIM_GENERATED_RESTORE_MIGRATION=$cli_project/$restore_file" >> "$GITHUB_ENV"
           echo "Generated restore migration: $restore_file"
       - name: Create isolated schema fixture
