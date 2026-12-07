@@ -47,7 +47,7 @@
 (async function(){
  const state=document.getElementById("session");
  try{
-  const db=window.supabase.createClient("https://ebltviniygljwwseplph.supabase.co","sb_publishable_8xzZUeubYp_nIxVRWEQdiw_2H4RkHA");
+  const db=window.KRIM_SUPABASE;
   const {data:{session},error}=await db.auth.getSession();if(error)throw error;if(!session)throw new Error("No administrator session. Sign in through the KRIM admin portal.");
   const {data:user,error:userError}=await db.auth.getUser();if(userError)throw userError;if(!user.user)throw new Error("Administrator session is invalid.");
   const {data:assurance,error:assuranceError}=await db.auth.mfa.getAuthenticatorAssuranceLevel();if(assuranceError)throw assuranceError;
