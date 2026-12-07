@@ -192,3 +192,51 @@ Do not create a second cron worker or bypass the generic runtime. The correct fu
 ### Safety
 
 This follow-up is a read-only Staging source/runtime audit. No workflow definitions, events, cron schedules, database records, migrations, Edge Functions, deployments or production resources were changed. This PR remains documentation/design only.
+
+
+## Production read-only compatibility inventory — 2026-12-07
+
+A read-only production schema/data inventory was performed after the Staging design audit. No production writes, migrations, deployments, or settings changes were made.
+
+### Production schema compatibility
+
+Production has the same core untyped lineage shape observed in Staging:
+
+- `krim_quote_orchestration_runs.booking_request_id` remains a nullable bigint with no FK to either request table and no source discriminator.
+- `krim_quote_orchestration_runs.quote_id` remains nullable; its only unique constraint is the run number (plus primary key).
+- `krim_customer_service_requests` has no direct shipment_id or quote_id columns.
+- `krim_booking_requests` has quote_id and shipment_id columns.
+- The service-request, booking-request and orchestration tables have RLS enabled (not forced).
+- Production's three inspected quote-related SECURITY DEFINER functions have function-level search_path settings of `public, auth` or `public, pg_catalog`, unlike the later Staging hardening observed for the customer service request/finalizer path. Production hardening must be handled as a separately reviewed release; do not assume Staging fixes are present in Production.
+
+### Production data that must be preserved
+
+Production is not an empty fixture environment. Read-only aggregate counts at inspection:
+
+- 18 shipments: 6 confirmed, 8 draft, 3 quoted, 1 closed.
+- 7 quotes: 6 accepted, 1 sent; all 7 reference an existing shipment (zero quote-to-shipment orphans).
+- 0 booking requests.
+- 0 customer service requests.
+- 0 quote orchestration runs.
+- 0 pricing calculation runs.
+- 0 quote versions.
+
+These existing quote/shipment records make it unsafe to apply a broad rewrite, reset, truncate, or inferred backfill. The 7 existing quote rows are linked to shipments, but this audit did not inspect or alter customer/partner personal or commercial details.
+
+### Production migration ledger
+
+Production contains the established tariff/partner/customer quote lifecycle migrations through 2026-11-15, including approved-rate, market activation, partner capacity, partner assignment, customer display and quote-acceptance controls. It does not show the later Staging-only customer service request quote-intake/typed-lineage remediation as an applied migration. Confirm exact migration parity against repository migration files and the Staging ledger before proposing any release.
+
+### Updated rollout requirements
+
+1. Preserve all 18 shipments and 7 quotes. Do not infer that no quote history exists merely because orchestration/request tables are empty.
+2. Compare production and staging migration ledgers and function definitions; identify every environment-specific hardening delta.
+3. Verify whether the existing 7 quotes have corresponding quote-version, pricing snapshot and partner-award lineage before any schema change; current aggregate inspection did not establish these links.
+4. Design typed request references additively, without altering existing quote/shipment records.
+5. Keep ambiguous historical records untouched; no backfill based on numeric ID coincidence or time-window shipment matching.
+6. Treat Production function search_path hardening as a separate security release gate.
+7. Require explicit production release authorization after staging tests and review. This audit authorizes no production changes.
+
+### Evidence limitation
+
+This is a schema and aggregate-count inventory, not a full data-lineage proof. No row-level customer, partner, quote amount, address, contact, or shipment data was selected. Existing quote-to-shipment referential integrity was checked only as aggregate FK relationship health.
