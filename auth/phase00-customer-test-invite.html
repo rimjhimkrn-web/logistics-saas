@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive"><meta name="theme-color" content="#0b1f3a">
+<title>KRIM Staging | Customer Test Invitation</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="../config.js"></script>
+<style>
+:root{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#17304e;background:#f3f7fc}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:22px}.card{width:min(100%,560px);background:#fff;border:1px solid #dce6f2;border-radius:20px;padding:28px;box-shadow:0 18px 55px #102b4c12}.brand{font-weight:900;letter-spacing:.13em;color:#0b1f3a}.eyebrow{color:#1769e8;font-size:11px;font-weight:900;letter-spacing:.14em;margin-top:24px}.title{font-size:25px;margin:8px 0;color:#0b1f3a}.muted{color:#687990;font-size:14px;line-height:1.65}.pill{display:inline-block;background:#edf5ff;color:#1c5eaa;border-radius:30px;padding:7px 11px;font-size:11px;font-weight:800;margin:12px 0 18px}label{display:block;font-size:12px;font-weight:800;margin:18px 0 7px}input{width:100%;padding:14px;border:1px solid #cbd8e8;border-radius:10px;font:inherit;color:#17304e}button{width:100%;margin-top:17px;padding:14px;border:0;border-radius:10px;background:#1769e8;color:white;font:inherit;font-weight:850;cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}.status{margin-top:17px;padding:13px;border-radius:10px;background:#f3f6fa;color:#344b68;font-size:13px;line-height:1.6;overflow-wrap:anywhere}.warning{border-left:3px solid #d69a2d;padding:10px 12px;background:#fff9ed;color:#76500b;font-size:12px;line-height:1.6;border-radius:6px}.small{font-size:11px;color:#8290a3;margin-top:18px}
+</style>
+</head>
+<body><main class="card">
+<div class="brand">KRIM LOGISTICS</div><div class="eyebrow">RESTRICTED STAGING TOOL</div>
+<h1 class="title">Customer test invitation</h1>
+<p class="muted">Send one invitation for the isolated KRIM customer test identity. This tool does not create a shipment, quote, booking, or payment.</p>
+<div class="pill" id="environment">Checking environment…</div>
+<div class="warning">Sending the invitation emails the address below. Only continue if you control that inbox. Production is not permitted.</div>
+<label for="email">Customer test email</label>
+<input id="email" type="email" value="krnrimjhim@gmail.com" autocomplete="off" required>
+<button id="send" disabled>Check owner session</button>
+<div class="status" id="status" role="status" aria-live="polite">Checking secure Staging session…</div>
+<div class="small">Requires the designated Staging Platform Superadmin account and AAL2 (MFA). Existing accounts are never adopted or modified.</div>
+</main>
+<script>
+(async()=>{
+ const status=document.getElementById("status"),button=document.getElementById("send"),env=document.getElementById("environment");
+ const say=(s)=>status.textContent=s;
+ const client=window.KRIM_SUPABASE;
+ if(window.KRIM_ENVIRONMENT!=="preview"||!client){env.textContent="BLOCKED — NOT STAGING";say("This page only works on the KRIM Staging hostname. No request was sent.");return;}
+ env.textContent="STAGING ONLY · PROJECT qrpcivhdxobiaofppbkl";
+ try{
+  const {data:{session},error}=await client.auth.getSession();
+  if(error||!session){say("No active owner session. Sign in to KRIM Staging first, then reopen this page.");return;}
+  const {data:aal,error:aalError}=await client.auth.mfa.getAuthenticatorAssuranceLevel();
+  if(aalError||aal?.currentLevel!=="aal2"){say("AAL2/MFA is required. Complete your authenticator challenge, then reload this page.");return;}
+  say("Signed in as "+(session.user.email||"authenticated user")+". AAL2 verified in this browser. Server-side owner role check will run when you send.");
+  button.textContent="Send customer test invitation";button.disabled=false;
+ }catch(e){say("Session check failed. No invitation was sent. "+(e?.message||""));}
+})();
+document.getElementById("send").addEventListener("click",async()=>{
+ const button=document.getElementById("send"),status=document.getElementById("status"),email=document.getElementById("email").value.trim();
+ const say=(s)=>status.textContent=s;
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){say("Enter a valid email address.");return;}
+ if(window.KRIM_ENVIRONMENT!=="preview"||!window.KRIM_SUPABASE){say("Blocked: not Staging.");return;}
+ button.disabled=true;button.textContent="Sending invitation…";say("Verifying owner authorization and sending one invitation…");
+ try{
+  const {data:{session},error:sessionError}=await window.KRIM_SUPABASE.auth.getSession();
+  if(sessionError||!session)throw new Error("Owner session expired. Sign in again.");
+  const {data:aal,error:aalError}=await window.KRIM_SUPABASE.auth.mfa.getAuthenticatorAssuranceLevel();
+  if(aalError||aal?.currentLevel!=="aal2")throw new Error("AAL2 session missing. Complete MFA and reload.");
+  const {data,error}=await window.KRIM_SUPABASE.functions.invoke("krim-phase00-customer-test-invite",{body:{email,run_id:crypto.randomUUID()}});
+  if(error)throw new Error(error.message||"Invitation request failed.");
+  if(!data?.ok)throw new Error(data?.error||"Invitation was not confirmed.");
+  say("Invitation status: "+data.invitation.status+". Test user ID: "+data.invitation.user_id+". Check "+email+" for the Supabase invitation email. No organization, shipment, quote, or booking was created.");
+  button.textContent="Invitation request completed";
+ }catch(e){say("Not completed: "+(e?.message||"Unknown error")+". If the request may have reached the server, check Staging Auth users before retrying.");button.disabled=false;button.textContent="Retry invitation check";}
+});
+</script></body></html>
