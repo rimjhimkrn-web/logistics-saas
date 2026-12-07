@@ -92,6 +92,10 @@ Deno.serve(async (req: Request) => {
     return reply({ ok: false, error: "Only the single designated Staging owner may invite a customer test identity." }, 403, origin);
   }
 
+  const contentType = req.headers.get("content-type") ?? "";
+  if (!/^application\\/json(?:\\s*;|$)/i.test(contentType)) {
+    return reply({ ok: false, error: "Content-Type must be application/json." }, 415, origin);
+  }
   const contentLength = req.headers.get("content-length");
   if (contentLength !== null &&
       (!/^\\d+$/.test(contentLength) || Number(contentLength) > 2048)) {
