@@ -93,12 +93,12 @@ Deno.serve(async (req: Request) => {
   }
 
   const contentType = req.headers.get("content-type") ?? "";
-  if (!/^application\\/json(?:\\s*;|$)/i.test(contentType)) {
+  if (!/^application\/json(?:\s*;|$)/i.test(contentType)) {
     return reply({ ok: false, error: "Content-Type must be application/json." }, 415, origin);
   }
   const contentLength = req.headers.get("content-length");
   if (contentLength !== null &&
-      (!/^\\d+$/.test(contentLength) || Number(contentLength) > 2048)) {
+      (!/^\d+$/.test(contentLength) || Number(contentLength) > 2048)) {
     return reply({ ok: false, error: "Request body too large." }, 413, origin);
   }
   const reader = req.body?.getReader();
