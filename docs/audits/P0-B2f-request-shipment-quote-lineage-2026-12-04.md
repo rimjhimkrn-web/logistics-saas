@@ -253,3 +253,83 @@ A further aggregate-only read-only check established:
 - Production still has zero quote-version rows and zero pricing-calculation-run rows.
 
 This indicates that existing production quotes carry pricing snapshots but are not represented in the newer quote-version/pricing-calculation-run lineage tables. Do not label these records invalid based on that fact alone; they may belong to an older quote lifecycle. Preserve their current state and require a separately reviewed historical compatibility/mapping plan before adding constraints or attempting any backfill.
+
+
+## P0-B2C — additive typed quote-lineage design proposal (2026-12-07)
+
+This is a design specification only. It is based on read-only inspection of Staging and Production function definitions, columns, constraints, and aggregate data. No schema or application changes are included in this PR.
+
+### 1. Root defect confirmed in current Staging function definitions
+
+The current customer request entry point writes a customer service request ID into `krim_quote_orchestration_runs.booking_request_id bigint`. The legacy `krim_internal.start_quote_orchestration(bigint,uuid,text)` writes a booking-request row ID into the same field. The finalizer then unconditionally interprets that field as a `krim_customer_service_requests.id`.
+
+This is a real source-type ambiguity, not merely a naming concern. The finalizer also selects a draft shipment by matching customer organization, route and a one-hour creation window, rather than using a durable run/request-to-shipment FK. Under concurrent requests on the same route, that heuristic can associate a quote with the wrong shipment.
+
+The finalizer inserts a quote version, quote item and quote event on every invocation; the inspected body has no explicit finalized-result short-circuit. A retry/idempotency design must prevent duplicate versions/items/events and must not append a new version to an already accepted customer quote.
+
+### 2. Additive schema proposal — do not apply yet
+
+Retain the existing `booking_request_id bigint` as a legacy compatibility field during transition. Do not change its meaning in place and do not use it as the authoritative source reference for new runs.
+
+Add to `krim_quote_orchestration_runs`:
+
+- `source_type text` constrained to `customer_service_request` or `booking_request`.
+- `customer_service_request_id bigint` nullable FK to `krim_customer_service_requests(id)`.
+- `booking_request_record_id bigint` nullable FK to `krim_booking_requests(id)`.
+- `shipment_id bigint` nullable FK to `krim_shipments(id)`.
+- `pricing_calculation_run_id bigint` nullable FK to `krim_pricing_calculation_runs(id)`.
+- `quote_version_id bigint` nullable FK to `krim_quote_versions(id)`.
+- `idempotency_key text` nullable for legacy rows; required for all new run creation paths.
+
+Keep the existing `quote_id` column and add/verify its FK to `krim_quotes(id)` after checking current constraint state. For new runs, enforce exactly one source FK consistent with `source_type`; for legacy rows, allow all new source fields to remain null. Enforce this with a CHECK constraint that explicitly permits the legacy all-null shape and rejects dual-source rows.
+
+Add partial unique indexes for new idempotency keys, separately scoped to each source type:
+- `(customer_service_request_id, idempotency_key)` where source_type is customer_service_request and both fields are non-null.
+- `(booking_request_record_id, idempotency_key)` where source_type is booking_request and both fields are non-null.
+
+Before implementation, confirm whether multiple distinct quote runs per source are a supported business requirement. If yes, idempotency must be scoped to a user-supplied request key, not made unique per source alone.
+
+### 3. Durable run-to-shipment and finalization rules
+
+- For customer-service requests, use the request's existing `shipment_id` when present and verify that shipment belongs to the same customer organization and matches the request's route and cargo snapshot.
+- If no shipment is linked, create one inside the same transaction under a per-request advisory lock, then persist the resulting ID to both the request's `shipment_id` and orchestration run's `shipment_id`. Never search by organization/route/time window.
+- For legacy booking requests, resolve the shipment only through the explicit `krim_booking_requests.shipment_id` or its validated relationship; never cast or compare numeric IDs from the polymorphic legacy field to a different table.
+- A finalization operation must lock the orchestration row and be idempotent: if the run already has a completed `quote_id`, `quote_version_id`, `shipment_id` and `pricing_calculation_run_id`, return those exact identifiers without inserting another version, item, event or audit event.
+- Use a unique per-run finalization key or an equivalent database uniqueness constraint to guard retries and concurrent invocations.
+- Do not modify or reuse an accepted quote to represent a new request. A new commercial offer must have a new quote identity or a documented revision flow that preserves prior accepted terms.
+- Before marking a quote customer-presentable, verify pricing calculation success, approved rate evidence, currency, tax treatment, valid-until and complete relational links.
+
+### 4. Migration and compatibility sequence
+
+1. Inspect all existing constraints, grants, RLS policies, triggers and all call sites for both orchestration entry points.
+2. Add nullable typed columns and FKs as NOT VALID where supported, validate against existing rows, and add source consistency checks that preserve legacy null-typed rows.
+3. Update both entry points to populate typed source fields and idempotency keys. Keep legacy writes disabled for new code paths.
+4. Replace finalizer source resolution and shipment time-window heuristic with typed source and direct FK relationships.
+5. Add idempotent finalization guards and verify quote-version/item/event behavior.
+6. Add a compatibility monitor query that reports legacy untyped runs and inconsistent typed links; do not auto-backfill ambiguous historical runs.
+7. Only after Staging acceptance tests and parity review, prepare a separate Production release. Existing 7 Production quotes and 18 shipments are protected and are not to be backfilled by inference.
+
+### 5. Required tests before a Staging implementation can be accepted
+
+- TL-01: customer-service-request source populates only its typed FK; booking source populates only its typed FK.
+- TL-02: invalid source type, missing source FK and dual source FKs are rejected for new runs.
+- TL-03: same source + same idempotency key returns the same run under retries and concurrent requests.
+- TL-04: same source + different idempotency keys creates distinct runs only if product policy explicitly permits re-quoting.
+- TL-05: customer request A cannot bind to request B's shipment even when org, route and creation time match.
+- TL-06: a pre-linked request shipment is reused only after org/route/ownership verification.
+- TL-07: two concurrent requests on the same route each receive their own shipment linkage.
+- TL-08: finalizer retry creates no duplicate quote version, item, quote event or audit event.
+- TL-09: finalizer cannot mutate/reuse an accepted quote for a different request.
+- TL-10: legacy untyped rows remain readable and unchanged.
+- TL-11: existing Production quote/shipment counts and row identities remain unchanged in migration rehearsal.
+- TL-12: no quote is customer-presentable when pricing/rate/market/tax evidence is missing.
+- TL-13: quote workflow dispatch and action retries remain idempotent on the existing generic runtime.
+
+### 6. Security and release gates
+
+- Review SECURITY DEFINER necessity; prefer SECURITY INVOKER where possible. Any remaining SECURITY DEFINER function must have a minimal fixed search_path, fully qualified references, explicit auth/ownership checks, and EXECUTE revoked from PUBLIC/anon unless intentionally public.
+- Do not expose service_role or backend-only RPCs to browser clients.
+- Apply RLS to any newly exposed table/column access path and use ownership-aware policies, not authentication-only policies.
+- Run Supabase security advisors, migration replay, PostgreSQL behavior tests, Deno checks and static link audit.
+- No customer/partner notification, external solicitation, booking, dispatch, settlement or payment is enabled by this schema design.
+- No Production write is authorized by this document.
