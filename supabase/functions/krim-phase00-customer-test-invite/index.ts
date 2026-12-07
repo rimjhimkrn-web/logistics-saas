@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const PROJECT_ID = "qrpcivhdxobiaofppbkl";
+const STAGING_AUTH_CALLBACK = "https://krim-staging.pages.dev/auth/auth-callback.html";
 const ALLOWED_ORIGINS = new Set([
   "https://krim-staging.pages.dev",
   "https://rimjhimkrn-web.github.io",
@@ -154,14 +155,16 @@ Deno.serve(async (req: Request) => {
         staging_project: PROJECT_ID,
         run_id: runId,
         invitation: { status: "already_invited", user_id: existing.id },
-        next_step: "Accept the invitation, confirm the email, then grant the current Terms and Privacy consent in the customer consent page.",
+        next_step: "The invite email opens the Staging authentication callback. Complete password setup if prompted, then sign in and grant the current Terms and Privacy consent.",
       }, 200, origin);
     }
     return reply({ ok: false, error: "This email already belongs to an existing Staging account. No account was adopted or changed." }, 409, origin);
   }
 
   const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
+    redirectTo: STAGING_AUTH_CALLBACK,
     data: {
+      krim_account_type: "customer",
       krim_phase00_customer_fixture: true,
       krim_fixture_run_id: runId,
       krim_fixture_role: "customer",
@@ -192,6 +195,6 @@ Deno.serve(async (req: Request) => {
     staging_project: PROJECT_ID,
     run_id: runId,
     invitation: { status: "invited", user_id: invited.user.id },
-    next_step: "Accept the invitation, confirm the email, then grant the current Terms and Privacy consent in the customer consent page. This function does not create an organization, shipment, quote, or booking.",
+    next_step: "Open the invitation link to the Staging authentication callback, then sign in and grant the current Terms and Privacy consent. This function does not create an organization, shipment, quote, or booking.",
   }, 200, origin);
 });
