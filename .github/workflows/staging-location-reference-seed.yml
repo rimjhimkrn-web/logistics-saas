@@ -1,0 +1,101 @@
+name: Staging Location Reference Seed Validation
+
+on:
+  pull_request:
+    paths:
+      - "supabase/migrations/20261207110000_staging_location_reference_seed.sql"
+      - ".github/workflows/staging-location-reference-seed.yml"
+  push:
+    branches:
+      - "fix/staging-location-reference-seed-2026-12-07"
+    paths:
+      - "supabase/migrations/20261207110000_staging_location_reference_seed.sql"
+      - ".github/workflows/staging-location-reference-seed.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-compile:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: krim_seed_validation
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d krim_seed_validation"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: 3.4.0
+      - name: Generate migration using Supabase CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          project="$RUNNER_TEMP/krim-location-seed"
+          mkdir -p "$project/supabase"
+          cd "$project"
+          supabase --version
+          supabase migration new staging_location_reference_seed
+          generated="$(find supabase/migrations -maxdepth 1 -type f -name '*_staging_location_reference_seed.sql' -print -quit)"
+          test -n "$generated"
+          cp "$GITHUB_WORKSPACE/supabase/migrations/20261207110000_staging_location_reference_seed.sql" "$generated"
+          echo "KRIM_GENERATED_MIGRATION=$project/$generated" >> "$GITHUB_ENV"
+      - name: Create isolated reference master fixture
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d krim_seed_validation -v ON_ERROR_STOP=1 <<'SQL'
+          create table public.krim_countries (
+            id bigint primary key, iso2_code varchar(2), is_active boolean not null default true
+          );
+          create sequence public.krim_locations_id_seq;
+          create table public.krim_locations (
+            id bigint primary key, country_id bigint references public.krim_countries(id),
+            city text, state_region text, timezone text, latitude numeric, longitude numeric,
+            location_code text, location_type text, is_active boolean, created_at timestamptz,
+            updated_at timestamptz
+          );
+          insert into public.krim_countries(id,iso2_code) values
+            (229,'AE'),(230,'GB'),(232,'US'),(246,'IN');
+          SQL
+      - name: Compile and run seed twice (idempotency)
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d krim_seed_validation -v ON_ERROR_STOP=1 -f "$KRIM_GENERATED_MIGRATION"
+          psql -h localhost -U postgres -d krim_seed_validation -v ON_ERROR_STOP=1 -f "$KRIM_GENERATED_MIGRATION"
+          psql -h localhost -U postgres -d krim_seed_validation -v ON_ERROR_STOP=1 <<'SQL'
+          do $$
+          begin
+            if (select count(*) from public.krim_locations) <> 6 then
+              raise exception 'Expected exactly six seeded reference cities';
+            end if;
+            if (select count(distinct location_code) from public.krim_locations) <> 6 then
+              raise exception 'Location codes are not unique';
+            end if;
+            if exists (
+              select 1 from public.krim_locations l
+              left join public.krim_countries c on c.id=l.country_id
+              where c.id is null or c.is_active is not true or l.is_active is not true
+            ) then
+              raise exception 'Seed contains invalid or inactive country references';
+            end if;
+          end $$;
+          SQL
+      - name: Upload CLI-generated migration
+        uses: actions/upload-artifact@v4
+        with:
+          name: krim-staging-location-reference-seed
+          path: ${{ env.KRIM_GENERATED_MIGRATION }}
+          if-no-files-found: error
+          retention-days: 14
