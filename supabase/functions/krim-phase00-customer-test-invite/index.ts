@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const PROJECT_ID = "qrpcivhdxobiaofppbkl";
+const STAGING_AUTH_CALLBACK = "https://krim-staging.pages.dev/auth/auth-callback.html";
 const ALLOWED_ORIGINS = new Set([
   "https://krim-staging.pages.dev",
   "https://rimjhimkrn-web.github.io",
@@ -93,12 +94,12 @@ Deno.serve(async (req: Request) => {
   }
 
   const contentType = req.headers.get("content-type") ?? "";
-  if (!/^application\/json(?:\s*;|$)/i.test(contentType)) {
+  if (!/^application\\/json(?:\\s*;|$)/i.test(contentType)) {
     return reply({ ok: false, error: "Content-Type must be application/json." }, 415, origin);
   }
   const contentLength = req.headers.get("content-length");
   if (contentLength !== null &&
-      (!/^\d+$/.test(contentLength) || Number(contentLength) > 2048)) {
+      (!/^\\d+$/.test(contentLength) || Number(contentLength) > 2048)) {
     return reply({ ok: false, error: "Request body too large." }, 413, origin);
   }
   const reader = req.body?.getReader();
@@ -136,7 +137,7 @@ Deno.serve(async (req: Request) => {
   const emailValue = input.email;
   if (!isUuidV4(runId)) return reply({ ok: false, error: "A UUID v4 run_id is required." }, 400, origin);
   if (typeof emailValue !== "string" || emailValue.length > 254 ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue.trim())) {
+      !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(emailValue.trim())) {
     return reply({ ok: false, error: "A valid customer test email address is required." }, 400, origin);
   }
   const email = emailValue.trim().toLowerCase();
@@ -154,14 +155,16 @@ Deno.serve(async (req: Request) => {
         staging_project: PROJECT_ID,
         run_id: runId,
         invitation: { status: "already_invited", user_id: existing.id },
-        next_step: "Accept the invitation, confirm the email, then grant the current Terms and Privacy consent in the customer consent page.",
+        next_step: "The invite email opens the Staging authentication callback. Complete password setup if prompted, then sign in and grant the current Terms and Privacy consent.",
       }, 200, origin);
     }
     return reply({ ok: false, error: "This email already belongs to an existing Staging account. No account was adopted or changed." }, 409, origin);
   }
 
   const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
+    redirectTo: STAGING_AUTH_CALLBACK,
     data: {
+      krim_account_type: "customer",
       krim_phase00_customer_fixture: true,
       krim_fixture_run_id: runId,
       krim_fixture_role: "customer",
@@ -192,6 +195,6 @@ Deno.serve(async (req: Request) => {
     staging_project: PROJECT_ID,
     run_id: runId,
     invitation: { status: "invited", user_id: invited.user.id },
-    next_step: "Accept the invitation, confirm the email, then grant the current Terms and Privacy consent in the customer consent page. This function does not create an organization, shipment, quote, or booking.",
+    next_step: "Open the invitation link to the Staging authentication callback, then sign in and grant the current Terms and Privacy consent. This function does not create an organization, shipment, quote, or booking.",
   }, 200, origin);
 });
