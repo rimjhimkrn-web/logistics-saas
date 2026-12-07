@@ -147,3 +147,48 @@ Do not add a nullable `source_type` column and continue using the same polymorph
 - Supabase CLI is not available in this execution environment. Any future migration must be generated and validated with the proper Supabase CLI workflow.
 - No live customer onboarding, quote issuance, booking, payment or route activation should be enabled based on this audit.
 - PR #302 remains the preceding quote-finalization idempotency audit; this PR adds the source-identity and lineage findings required before implementing it.
+
+
+## Follow-up: quote workflow runtime readiness — 2026-12-07
+
+A separate read-only inspection of the current Staging runtime shows that the generic workflow processor exists, but it is not a configured customer quote processor.
+
+### Runtime facts
+
+- The active pg_cron job `krim-workflow-runtime-staging` runs every minute and invokes `public.krim_internal_process_workflow_runtime_batch('krim-db-cron', 25, 50, 25)`.
+- Recent executions inspected for this job succeeded. This proves the generic batch function is being invoked successfully; it does not prove that quote work is being processed.
+- No quote-specific cron job was found.
+- No quote-named workflow was found in the live workflow catalogue.
+- No quote orchestration runs or pricing calculation runs existed at inspection.
+- The internal pricing, partner-quote aggregation, customer-quote preparation and quote-finalization functions are backend-only (service_role EXECUTE; anon/authenticated denied).
+- The generic action executor has explicit handlers for `record_workflow_checkpoint`, `create_exception_case` and `evaluate_delay_risk`. It explicitly rejects notification preparation actions because no verified notification enqueue handler exists. No quote-pricing, partner-solicitation, partner-response aggregation or customer-quote publication action handler was found.
+
+### Implication
+
+Do not create a second cron worker or bypass the generic runtime. The correct future design is to register a narrowly scoped quote workflow on the existing event/dispatch/action framework, after the request-lineage defect in this audit is resolved. Each quote action must have a typed, source-verified orchestration relationship and must be idempotent under retries and concurrent claims.
+
+### Required implementation order
+
+1. Resolve the polymorphic `booking_request_id` source ambiguity with typed source FKs and a safe legacy compatibility plan.
+2. Replace heuristic shipment association with a durable run-to-shipment relationship.
+3. Make quote finalization idempotent and persist canonical relational quote, shipment, version and calculation links.
+4. Add a dedicated quote workflow definition and event trigger using the existing runtime.
+5. Add a supported pricing action that calls the existing pricing calculator only after market and commercial-evidence gates pass.
+6. Add partner solicitation/response actions only after partner eligibility, recipient consent and a verified delivery channel are established.
+7. Add customer quote preparation/presentation only after provider or approved rate evidence is complete.
+8. Keep booking acceptance, dispatch, settlement and payment outside this workflow until their independent controls are verified.
+
+### Additional acceptance tests
+
+- RT-01: Generic cron execution does not create quote records when no quote workflow/event exists.
+- RT-02: A customer quote event creates exactly one typed-source workflow dispatch/run.
+- RT-03: Duplicate event delivery and concurrent worker claims create no duplicate pricing calculation or quote.
+- RT-04: Unsupported quote action types fail closed and are dead-lettered with a clear error.
+- RT-05: Pricing waits when either market gate or commercial rate evidence is missing.
+- RT-06: No partner solicitation occurs without a verified eligible partner and approved communication recipient/channel.
+- RT-07: No customer-facing quote is marked ready until the canonical quote, version, calculation, currency and tax treatment are relationally linked.
+- RT-08: No workflow action confirms a booking, dispatch, payment or provider acceptance.
+
+### Safety
+
+This follow-up is a read-only Staging source/runtime audit. No workflow definitions, events, cron schedules, database records, migrations, Edge Functions, deployments or production resources were changed. This PR remains documentation/design only.
