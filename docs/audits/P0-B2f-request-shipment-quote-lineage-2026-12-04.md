@@ -240,3 +240,16 @@ Production contains the established tariff/partner/customer quote lifecycle migr
 ### Evidence limitation
 
 This is a schema and aggregate-count inventory, not a full data-lineage proof. No row-level customer, partner, quote amount, address, contact, or shipment data was selected. Existing quote-to-shipment referential integrity was checked only as aggregate FK relationship health.
+
+
+### Additional Production quote/shipment evidence
+
+A further aggregate-only read-only check established:
+
+- All 7 existing quotes have a non-null `pricing_snapshot` and a shipment link.
+- None of the 7 quotes has a `partner_quote_id` link.
+- The 6 accepted quotes are linked to confirmed shipments.
+- The 1 sent quote is linked to a shipment in `quoted` status.
+- Production still has zero quote-version rows and zero pricing-calculation-run rows.
+
+This indicates that existing production quotes carry pricing snapshots but are not represented in the newer quote-version/pricing-calculation-run lineage tables. Do not label these records invalid based on that fact alone; they may belong to an older quote lifecycle. Preserve their current state and require a separately reviewed historical compatibility/mapping plan before adding constraints or attempting any backfill.
