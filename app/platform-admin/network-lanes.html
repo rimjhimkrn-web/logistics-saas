@@ -50,8 +50,8 @@
 <script>
 (function(){
 "use strict";
-const URL="https://ebltviniygljwwseplph.supabase.co",KEY="sb_publishable_8xzZUeubYp_nIxVRWEQdiw_2H4RkHAa";
-const client=window.KRIM_SUPABASE||window.supabaseClient||window.supabase?.createClient(URL,KEY);
+const client=window.KRIM_SUPABASE||window.supabaseClient;
+if(!client)throw new Error(window.KRIM_CONFIG_ERROR||"KRIM environment configuration unavailable.");
 const $=id=>document.getElementById(id);let lanes=[];
 function esc(v){return String(v===null||v===undefined||v===""?"—":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function msg(t,k){$("message").textContent=t;$("message").className="alert show "+k;}

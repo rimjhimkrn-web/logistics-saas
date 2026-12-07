@@ -1,46 +1,43 @@
 // KRIM environment-aware Supabase configuration.
-// Cloudflare Pages staging hosts and local development must never write to production.
+// Production is selected only on the canonical GitHub Pages host or by an explicit
+// krim-environment=production meta tag. Unknown hosts fail closed to no client.
 const krimHostname = window.location.hostname.toLowerCase();
+const krimConfiguredEnvironment = window.KRIM_ENVIRONMENT ||
+  document.querySelector('meta[name="krim-environment"]')?.content || "";
 const krimIsStagingHost =
   krimHostname === "krim-staging.pages.dev" ||
-  krimHostname.endsWith(".krim-staging.pages.dev") ||
+  krimHostname.endsWith(".krim-staging.pages.dev");
+const krimIsLocalHost =
   krimHostname === "localhost" ||
   krimHostname === "127.0.0.1" ||
   krimHostname === "::1";
+const krimIsCanonicalProductionHost =
+  krimHostname === "rimjhimkrn-web.github.io" &&
+  window.location.pathname.startsWith("/logistics-saas");
+const krimIsKnownPreviewHost =
+  krimHostname.includes(".preview.") ||
+  /^pr-\d+--.+\.netlify\.app$/.test(krimHostname) ||
+  /-git-[^.]+\.vercel\.app$/.test(krimHostname);
+const krimSupportedEnvironments = ["development", "preview", "production"];
+const krimEnvironment =
+  krimIsStagingHost ? "preview" :
+  krimIsLocalHost ? "development" :
+  krimIsCanonicalProductionHost ? "production" :
+  krimSupportedEnvironments.includes(krimConfiguredEnvironment)
+    ? krimConfiguredEnvironment
+    : krimIsKnownPreviewHost ? "preview" : "unconfigured";
 
-const SUPABASE_URL = krimIsStagingHost
-  ? "https://qrpcivhdxobiaofppbkl.supabase.co"
-  : "https://ebltviniygljwwseplph.supabase.co";
+window.KRIM_ENVIRONMENT = krimEnvironment;
+window.KRIM_CONFIG_ERROR = krimEnvironment === "unconfigured"
+  ? "This hostname is not mapped to a KRIM environment. Supabase access is disabled."
+  : null;
 
-const SUPABASE_PUBLISHABLE_KEY = krimIsStagingHost
-  ? "sb_publishable_WYEwWxfNmMryQCu-mLAlQg_FRmn4_O3"
-  : "sb_publishable_8xzZUeubYp_nIxVRWEQdiw_2H4RkHAa";
-
-function detectKrimEnvironment() {
-  const hostname = window.location.hostname.toLowerCase();
-  if (
-    hostname === "krim-staging.pages.dev" ||
-    hostname.endsWith(".krim-staging.pages.dev")
-  ) return "preview";
-  if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1") {
-    return "development";
-  }
-
-  const configured = window.KRIM_ENVIRONMENT ||
-    document.querySelector('meta[name="krim-environment"]')?.content;
-  const supported = ["development", "preview", "production"];
-  if (supported.includes(configured)) return configured;
-
-  if (
-    hostname.includes(".preview.") ||
-    /^pr-\d+--.+\.netlify\.app$/.test(hostname) ||
-    /-git-[^.]+\.vercel\.app$/.test(hostname)
-  ) return "preview";
-
-  return "production";
-}
-
-window.KRIM_ENVIRONMENT = detectKrimEnvironment();
+const SUPABASE_URL = krimEnvironment === "production"
+  ? "https://ebltviniygljwwseplph.supabase.co"
+  : "https://qrpcivhdxobiaofppbkl.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = krimEnvironment === "production"
+  ? "sb_publishable_8xzZUeubYp_nIxVRWEQdiw_2H4RkHAa"
+  : "sb_publishable_WYEwWxfNmMryQCu-mLAlQg_FRmn4_O3";
 
 const krimBasePath =
   window.location.hostname.endsWith("github.io") &&
@@ -54,10 +51,11 @@ window.krimPath = function (path = "") {
   return cleanPath ? `${krimBasePath}/${cleanPath}` : `${krimBasePath}/`;
 };
 
-const krimSupabaseClient =
-  window.KRIM_SUPABASE ||
-  window.supabaseClient ||
-  window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+const krimSupabaseClient = krimEnvironment === "unconfigured"
+  ? null
+  : window.KRIM_SUPABASE ||
+    window.supabaseClient ||
+    window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
 window.KRIM_SUPABASE = krimSupabaseClient;
 window.supabaseClient = krimSupabaseClient;
