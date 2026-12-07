@@ -94,12 +94,12 @@ Deno.serve(async (req: Request) => {
   }
 
   const contentType = req.headers.get("content-type") ?? "";
-  if (!/^application\\/json(?:\\s*;|$)/i.test(contentType)) {
+  if (!/^application\/json(?:\s*;|$)/i.test(contentType)) {
     return reply({ ok: false, error: "Content-Type must be application/json." }, 415, origin);
   }
   const contentLength = req.headers.get("content-length");
   if (contentLength !== null &&
-      (!/^\\d+$/.test(contentLength) || Number(contentLength) > 2048)) {
+      (!/^\d+$/.test(contentLength) || Number(contentLength) > 2048)) {
     return reply({ ok: false, error: "Request body too large." }, 413, origin);
   }
   const reader = req.body?.getReader();
@@ -137,7 +137,7 @@ Deno.serve(async (req: Request) => {
   const emailValue = input.email;
   if (!isUuidV4(runId)) return reply({ ok: false, error: "A UUID v4 run_id is required." }, 400, origin);
   if (typeof emailValue !== "string" || emailValue.length > 254 ||
-      !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(emailValue.trim())) {
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue.trim())) {
     return reply({ ok: false, error: "A valid customer test email address is required." }, 400, origin);
   }
   const email = emailValue.trim().toLowerCase();
