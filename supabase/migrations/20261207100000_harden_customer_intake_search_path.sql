@@ -48,7 +48,7 @@ BEGIN
     v_missing := v_missing || pg_catalog.jsonb_build_array('destination_location_id');
   END IF;
 
-  IF r.transport_mode_code IS NULL OR pg_catalog.nullif(pg_catalog.btrim(r.transport_mode_code), '') IS NULL THEN
+  IF r.transport_mode_code IS NULL OR NULLIF(pg_catalog.btrim(r.transport_mode_code), '') IS NULL THEN
     v_missing := v_missing || pg_catalog.jsonb_build_array('transport_mode_code');
   END IF;
 
@@ -56,7 +56,7 @@ BEGIN
     v_missing := v_missing || pg_catalog.jsonb_build_array('cargo_weight');
   END IF;
 
-  IF r.cargo_weight_unit IS NULL OR pg_catalog.nullif(pg_catalog.btrim(r.cargo_weight_unit), '') IS NULL THEN
+  IF r.cargo_weight_unit IS NULL OR NULLIF(pg_catalog.btrim(r.cargo_weight_unit), '') IS NULL THEN
     v_missing := v_missing || pg_catalog.jsonb_build_array('cargo_weight_unit');
   END IF;
 
@@ -127,7 +127,7 @@ DECLARE
   v_request_id bigint;
   v_reference text;
   v_qualification jsonb;
-  v_request_type text := pg_catalog.lower(pg_catalog.btrim(pg_catalog.coalesce(p_request_type, '')));
+  v_request_type text := pg_catalog.lower(pg_catalog.btrim(COALESCE(p_request_type, '')));
 BEGIN
   IF v_user_id IS NULL THEN
     RAISE EXCEPTION USING errcode = '28000', message = 'Authentication required';
@@ -160,24 +160,24 @@ BEGIN
     RAISE EXCEPTION USING errcode = '22023', message = 'Cargo weight must be greater than zero';
   END IF;
 
-  IF p_requested_service_date IS NOT NULL AND p_requested_service_date < pg_catalog.current_date THEN
+  IF p_requested_service_date IS NOT NULL AND p_requested_service_date < CURRENT_DATE THEN
     RAISE EXCEPTION USING errcode = '22023', message = 'Requested service date cannot be in the past';
   END IF;
 
-  IF pg_catalog.length(pg_catalog.coalesce(p_notes, '')) > 2000 THEN
+  IF pg_catalog.length(COALESCE(p_notes, '')) > 2000 THEN
     RAISE EXCEPTION USING errcode = '22023', message = 'Notes must be 2000 characters or fewer';
   END IF;
 
   IF p_origin_location_id IS NOT NULL AND NOT EXISTS (
     SELECT 1 FROM public.krim_locations l
-    WHERE l.id = p_origin_location_id AND pg_catalog.coalesce(l.is_active, true)
+    WHERE l.id = p_origin_location_id AND COALESCE(l.is_active, true)
   ) THEN
     RAISE EXCEPTION USING errcode = '22023', message = 'Origin location is not active or does not exist';
   END IF;
 
   IF p_destination_location_id IS NOT NULL AND NOT EXISTS (
     SELECT 1 FROM public.krim_locations l
-    WHERE l.id = p_destination_location_id AND pg_catalog.coalesce(l.is_active, true)
+    WHERE l.id = p_destination_location_id AND COALESCE(l.is_active, true)
   ) THEN
     RAISE EXCEPTION USING errcode = '22023', message = 'Destination location is not active or does not exist';
   END IF;
@@ -194,9 +194,9 @@ BEGIN
   VALUES (
     v_profile_id, v_request_type, v_reference, 'qualifying',
     p_origin_location_id, p_destination_location_id,
-    pg_catalog.nullif(pg_catalog.upper(pg_catalog.btrim(p_transport_mode_code)), ''),
-    p_cargo_weight, pg_catalog.nullif(pg_catalog.lower(pg_catalog.btrim(p_cargo_weight_unit)), ''),
-    p_requested_service_date, pg_catalog.nullif(pg_catalog.btrim(p_notes), ''),
+    NULLIF(pg_catalog.upper(pg_catalog.btrim(p_transport_mode_code)), ''),
+    p_cargo_weight, NULLIF(pg_catalog.lower(pg_catalog.btrim(p_cargo_weight_unit)), ''),
+    p_requested_service_date, NULLIF(pg_catalog.btrim(p_notes), ''),
     pg_catalog.jsonb_build_object('submitted_by_user_id', v_user_id, 'request_channel', 'customer_workspace'),
     pg_catalog.now(), pg_catalog.now()
   )
