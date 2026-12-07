@@ -1,0 +1,29 @@
+name: Phase 00 Customer Test Invite Edge Function Check
+
+on:
+  pull_request:
+    paths:
+      - "supabase/functions/krim-phase00-customer-test-invite/**"
+      - ".github/workflows/phase00-customer-test-invite-check.yml"
+  push:
+    branches:
+      - "feat/phase00-customer-only-test-invite-2026-12-07"
+    paths:
+      - "supabase/functions/krim-phase00-customer-test-invite/**"
+      - ".github/workflows/phase00-customer-test-invite-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  deno-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check customer-only Staging invite function
+        run: deno check supabase/functions/krim-phase00-customer-test-invite/index.ts
